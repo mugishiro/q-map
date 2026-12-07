@@ -6,13 +6,13 @@ import ChatPanel from "./components/ChatPanel";
 import HeaderMenu from "./components/HeaderMenu";
 import LoginScreen from "./components/LoginScreen";
 import SettingsPanel from "./components/SettingsPanel";
+import ChatWelcome from "./components/ChatWelcome";
+import { apiErrorMessage } from "./api-errors";
 import { api } from "./api";
 import { auth } from "./auth";
 import { Node, Topic } from "./types";
 import { initTheme } from "./theme";
 import { useI18n } from "./i18n";
-
-const LLM_PROMPT_KEY = "qmap_llm_prompted_v1";
 
 const buildPathLocal = (nodeId: string, nodes: Node[]): Node[] => {
     const map = new Map<string, Node>();
@@ -93,6 +93,7 @@ function App() {
     const [isMobile, setIsMobile] = useState(false);
     const [llmConfigured, setLlmConfigured] = useState<boolean | null>(null);
     const [llmChecking, setLlmChecking] = useState(false);
+    const [llmLoadError, setLlmLoadError] = useState(false);
     const [showLlmModal, setShowLlmModal] = useState(false);
     const [mobileSection, setMobileSection] = useState<
         "topics" | "tree" | "chat"
@@ -148,7 +149,7 @@ function App() {
                 setSelectedTopicId(normalized[0].id);
             }
         } catch (e) {
-            setError((e as Error).message);
+            setError(apiErrorMessage(e, t));
         }
     };
 
@@ -161,11 +162,13 @@ function App() {
     const refreshLlmSettings = async () => {
         if (!authenticated) return;
         setLlmChecking(true);
+        setLlmLoadError(false);
         try {
             const res = await api.getSettings();
             setLlmConfigured(Boolean(res.apiKeyMasked));
         } catch {
-            setLlmConfigured(false);
+            setLlmConfigured(null);
+            setLlmLoadError(true);
         } finally {
             setLlmChecking(false);
         }
@@ -178,15 +181,6 @@ function App() {
         }
         void refreshLlmSettings();
     }, [authenticated]);
-
-    useEffect(() => {
-        if (!authenticated) return;
-        if (llmConfigured !== false) return;
-        const prompted = localStorage.getItem(LLM_PROMPT_KEY);
-        if (prompted) return;
-        setShowLlmModal(true);
-        localStorage.setItem(LLM_PROMPT_KEY, "1");
-    }, [authenticated, llmConfigured]);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -228,7 +222,7 @@ function App() {
                 setAuthenticated(true);
                 await refreshTopics();
             } catch (e) {
-                setError((e as Error).message);
+                setError(apiErrorMessage(e, t));
             } finally {
                 cleanupQuery();
                 setLoading(false);
@@ -266,7 +260,7 @@ function App() {
             }
             return normalized;
         } catch (e) {
-            setError((e as Error).message);
+            setError(apiErrorMessage(e, t));
         } finally {
             setLoading(false);
         }
@@ -305,6 +299,11 @@ function App() {
         setChatDraft(value);
     };
 
+    const openLlmSettings = () => {
+        setMobileDrawer(null);
+        setShowLlmModal(true);
+    };
+
     const handleSend = async ({
         message,
         baseNodeId,
@@ -312,6 +311,10 @@ function App() {
         message: string;
         baseNodeId?: string;
     }) => {
+        if (llmConfigured !== true) {
+            if (llmConfigured === false) openLlmSettings();
+            return false;
+        }
         const prevNodes = nodes;
         const prevPath = path;
         const prevTopics = topics;
@@ -471,8 +474,9 @@ function App() {
             }
             setNodes(prevNodes);
             setPath(prevPath);
-            setError((e as Error).message);
+            setError(apiErrorMessage(e, t));
             setChatDraft(message);
+            return false;
         } finally {
             setLoading(false);
         }
@@ -527,7 +531,7 @@ function App() {
         } catch (e) {
             setNodes(prevNodes);
             setPath(prevPath);
-            setError((e as Error).message);
+            setError(apiErrorMessage(e, t));
             setChatDraft(clean);
         } finally {
             setLoading(false);
@@ -753,7 +757,7 @@ function App() {
                     showLabel={!topicsCollapsed}
                     label={t("header.settings")}
                     llmNeedsSetup={llmNeedsSetup}
-                    onOpenLlm={() => setShowLlmModal(true)}
+                    onOpenLlm={openLlmSettings}
                 />
             </div>
         </div>
@@ -791,7 +795,7 @@ function App() {
             await api.deleteNode(id);
         } catch (e) {
             setNodes(prevNodes);
-            setError((e as Error).message);
+            setError(apiErrorMessage(e, t));
         } finally {
             setLoading(false);
         }
@@ -800,6 +804,7 @@ function App() {
     const center = (
         <div className="stack gap-s fill">
             <div className="tree-panel">
+                {treeNodes.length > 0 && treeNodes.length < 4 && <p className="tree-help">{t("tree.help")}</p>}
                 <TreeView
                     nodes={treeNodes}
                     selectedNodeId={activeNodeId}
@@ -818,30 +823,25 @@ function App() {
 
     const right = (
         <div className="stack gap-m fill">
-            {llmNeedsSetup && (
+            {llmNeedsSetup && path.length > 0 && (
                 <div className="llm-banner card">
-                    <div className="llm-banner-title">
-                        {t("banner.llmTitle")}
-                    </div>
-                    <div className="llm-banner-body">
-                        {t("banner.llmBody")}
-                    </div>
-                    <div className="llm-banner-actions">
-                        <button
-                            className="btn solid"
-                            onClick={() => setShowLlmModal(true)}
-                        >
-                            {t("banner.llmOpen")}
-                        </button>
-                        <span className="llm-banner-meta">
-                            {t("banner.llmHint")}
-                        </span>
-                    </div>
+                    <p>{t("banner.llmBody")}</p>
+                    <button className="btn solid" onClick={openLlmSettings}>{t("banner.llmOpen")}</button>
                 </div>
             )}
             <ChatPanel
                 path={path}
                 loading={loading}
+                sendDisabled={llmConfigured !== true}
+                sendDisabledReason={t("error.apiKeyMissing")}
+                emptyContent={llmLoadError ? (
+                    <div className="chat-welcome">
+                        <p>{t("welcome.loadError")}</p>
+                        <button className="btn ghost" onClick={() => void refreshLlmSettings()}>{t("action.retry")}</button>
+                    </div>
+                ) : llmConfigured === null ? (
+                    <div className="empty">{t("welcome.checking")}</div>
+                ) : <ChatWelcome needsSetup={llmNeedsSetup} onSetup={openLlmSettings} />}
                 onSend={handleSend}
                 onAddLater={handleLater}
                 draft={chatDraft}
@@ -925,33 +925,7 @@ function App() {
                     />
                 </svg>
             </button>
-            <HeaderMenu
-                onLogout={handleLogout}
-                placement="down"
-                align="right"
-                showLabel={false}
-                label={t("header.settings")}
-                llmNeedsSetup={llmNeedsSetup}
-                onOpenLlm={() => setShowLlmModal(true)}
-            />
         </div>
-    );
-
-    const headerAction = (
-        <>
-            <div className="desktop-only">
-                <HeaderMenu
-                    onLogout={handleLogout}
-                    placement="down"
-                    align="right"
-                    showLabel={false}
-                    label={t("header.settings")}
-                    llmNeedsSetup={llmNeedsSetup}
-                    onOpenLlm={() => setShowLlmModal(true)}
-                />
-            </div>
-            {mobileHeaderAction}
-        </>
     );
 
     if (!authenticated) {
@@ -971,7 +945,7 @@ function App() {
                 left={left}
                 center={center}
                 right={right}
-                headerAction={headerAction}
+                headerAction={isMobile ? mobileHeaderAction : undefined}
                 leftCollapsed={topicsCollapsed}
                 isMobile={isMobile}
                 mobileSection={mobileSection}
@@ -986,6 +960,9 @@ function App() {
                     <div
                         className="modal-card stack gap-m"
                         onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={t("llm.label")}
                         style={{ minWidth: "min(380px, 92vw)" }}
                     >
                         <div
@@ -1039,6 +1016,8 @@ function App() {
                             onSaved={() => {
                                 setLlmConfigured(true);
                                 setShowLlmModal(false);
+                                setError(null);
+                                setTimeout(() => chatInputRef.current?.focus({ preventScroll: true }), 0);
                             }}
                         />
                     </div>

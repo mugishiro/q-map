@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { UserSettings } from "../types";
 import { useI18n } from "../i18n";
+import { llmProviders, modelForProvider, type LlmProvider } from "../llm-providers";
+import { apiErrorMessage } from "../api-errors";
 
 const mask = (value: string | null) => {
   if (!value) return null;
@@ -9,12 +11,6 @@ const mask = (value: string | null) => {
   return `${value.slice(0, 4)}****${value.slice(-2)}`;
 };
 
-const providers = [
-  { value: "openai", label: "OpenAI" },
-  { value: "openrouter", label: "OpenRouter" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "gemini", label: "Gemini" },
-] as const;
 
 type Props = {
   variant?: "panel" | "header";
@@ -39,29 +35,40 @@ const SettingsPanel = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
-  const [form, setForm] = useState<{ llmProvider: string; model: string; apiKey: string }>({
+  const [form, setForm] = useState<{ llmProvider: LlmProvider; model: string; apiKey: string }>({
     llmProvider: "openai",
-    model: "gpt-4o-mini",
+    model: llmProviders.openai.model,
     apiKey: "",
   });
   const [currentMasked, setCurrentMasked] = useState<string | null>(null);
-  const providerOptions = useMemo(() => providers.map((p) => p.value), []);
+  const [savedProvider, setSavedProvider] = useState<LlmProvider | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const drafts = useRef<Partial<Record<LlmProvider, { model: string; apiKey: string }>>>({});
+  const provider = llmProviders[form.llmProvider];
+  const hasSavedKey = Boolean(currentMasked && savedProvider === form.llmProvider);
+  const changeProvider = (next: LlmProvider) => {
+    drafts.current[form.llmProvider] = { model: form.model, apiKey: form.apiKey };
+    setForm({ llmProvider: next, ...(drafts.current[next] ?? { model: llmProviders[next].model, apiKey: "" }) });
+    setShowApiKey(false);
+    setNotice(null);
+    setError(null);
+  };
 
   const loadSettings = async () => {
     setLoading(true);
+    setLoaded(false);
     setError(null);
     setNotice(null);
     try {
       const res: UserSettings = await api.getSettings();
-      setForm((f) => ({
-        ...f,
-        llmProvider: res.llmProvider || f.llmProvider,
-        model: res.model || f.model,
-        apiKey: "",
-      }));
+      const llmProvider = res.llmProvider ?? "openai";
+      setForm({ llmProvider, model: modelForProvider(llmProvider, res.model), apiKey: "" });
+      drafts.current = {};
+      setSavedProvider(res.llmProvider);
       setCurrentMasked(res.apiKeyMasked || null);
+      setLoaded(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(apiErrorMessage(e, t));
     } finally {
       setLoading(false);
     }
@@ -76,17 +83,19 @@ const SettingsPanel = ({
     setError(null);
     setNotice(null);
     try {
-      await api.saveSettings({
+      const saved = await api.saveSettings({
         llmProvider: form.llmProvider,
-        model: form.model,
-        apiKey: form.apiKey,
+        model: form.model.trim(),
+        apiKey: form.apiKey.trim(),
       });
-      setCurrentMasked(mask(form.apiKey) || currentMasked);
+      setSavedProvider(form.llmProvider);
+      setCurrentMasked(saved.apiKeyMasked || mask(form.apiKey) || currentMasked);
+      drafts.current = {};
       setNotice(t("llm.noticeSaved"));
       setForm((f) => ({ ...f, apiKey: "" }));
       onSaved?.();
     } catch (e) {
-      setError((e as Error).message);
+      setError(apiErrorMessage(e, t));
     } finally {
       setLoading(false);
     }
@@ -94,26 +103,26 @@ const SettingsPanel = ({
 
   const llmSection = (
     <div className="settings-panel">
-      <div className="settings-section-header">
+      {!embedded && <div className="settings-section-header">
         <span className="label">{t("llm.label")}</span>
-        {currentMasked && (
+        {hasSavedKey && (
           <span className="settings-chip">
-            {t("llm.saved", { value: currentMasked })}
+            {t("llm.saved", { value: currentMasked ?? "" })}
           </span>
         )}
-      </div>
+      </div>}
+      <p className="settings-intro">{t("llm.setupHelp")}</p>
       <div className="settings-fields">
         <label className="settings-field">
           <span className="settings-field-label">{t("llm.provider")}</span>
           <select
             className="input"
             value={form.llmProvider}
-            onChange={(e) => setForm((f) => ({ ...f, llmProvider: e.target.value }))}
+            disabled={loading || !loaded}
+            onChange={(e) => changeProvider(e.target.value as LlmProvider)}
           >
-            {providerOptions.map((p) => (
-              <option key={p} value={p}>
-                {providers.find((v) => v.value === p)?.label ?? p}
-              </option>
+            {(Object.keys(llmProviders) as LlmProvider[]).map((value) => (
+              <option key={value} value={value}>{llmProviders[value].label}</option>
             ))}
           </select>
         </label>
@@ -121,7 +130,8 @@ const SettingsPanel = ({
           <span className="settings-field-label">{t("llm.model")}</span>
           <input
             className="input"
-            placeholder={t("llm.exampleModel")}
+            placeholder={provider.model}
+            disabled={loading || !loaded}
             value={form.model}
             onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
           />
@@ -131,7 +141,9 @@ const SettingsPanel = ({
           <div className="settings-inline">
             <input
               className="input"
-              placeholder="sk-..."
+              placeholder={hasSavedKey ? t("llm.keepKey") : provider.keyPlaceholder}
+              autoComplete="off"
+              disabled={loading || !loaded}
               type={showApiKey ? "text" : "password"}
               value={form.apiKey}
               onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
@@ -140,10 +152,11 @@ const SettingsPanel = ({
               {showApiKey ? t("llm.hide") : t("llm.show")}
             </button>
           </div>
+          <a className="settings-key-link" href={provider.keysUrl} target="_blank" rel="noreferrer">{t("llm.getKey", { provider: provider.label })} ↗</a>
         </label>
       </div>
       <div className="settings-actions">
-        <button className="btn solid" onClick={save} disabled={loading}>
+        <button className="btn solid" onClick={save} disabled={loading || !loaded || !form.model.trim() || (!form.apiKey.trim() && !hasSavedKey)}>
           {t("llm.save")}
         </button>
         {showCloseButton && (
@@ -153,7 +166,7 @@ const SettingsPanel = ({
         )}
       </div>
       {notice && <div className="settings-message success">{notice}</div>}
-      {error && <div className="settings-message error">{error}</div>}
+      {error && <div className="settings-message error">{error}{!loaded && <button className="btn ghost" onClick={() => void loadSettings()}>{t("action.retry")}</button>}</div>}
     </div>
   );
 

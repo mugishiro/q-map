@@ -119,29 +119,30 @@ const letterForDepth = (depth: number) => {
 const API_KEY_CACHE_TTL_MS = Number(process.env.LLM_API_KEY_CACHE_TTL_MS) || 5 * 60 * 1000;
 interface ApiKeyCacheEntry {
   apiKey: string;
+  ciphertext: string;
   expiresAt: number;
 }
 const apiKeyCache = new Map<string, ApiKeyCacheEntry>();
 
-const getCachedApiKey = (userId: string) => {
+const getCachedApiKey = (userId: string, ciphertext: string) => {
   const entry = apiKeyCache.get(userId);
   if (!entry) return null;
-  if (Date.now() >= entry.expiresAt) {
+  if (Date.now() >= entry.expiresAt || entry.ciphertext !== ciphertext) {
     apiKeyCache.delete(userId);
     return null;
   }
   return entry.apiKey;
 };
 
-const cacheApiKey = (userId: string, apiKey: string) => {
-  apiKeyCache.set(userId, { apiKey, expiresAt: Date.now() + API_KEY_CACHE_TTL_MS });
+const cacheApiKey = (userId: string, apiKey: string, ciphertext: string) => {
+  apiKeyCache.set(userId, { apiKey, ciphertext, expiresAt: Date.now() + API_KEY_CACHE_TTL_MS });
 };
 
 const resolveApiKey = async (userId: string, ciphertext: string) => {
-  const cached = getCachedApiKey(userId);
+  const cached = getCachedApiKey(userId, ciphertext);
   if (cached) return cached;
   const plaintext = await decryptApiKey(ciphertext);
-  cacheApiKey(userId, plaintext);
+  cacheApiKey(userId, plaintext, ciphertext);
   return plaintext;
 };
 
@@ -362,7 +363,7 @@ const buildPath = async (userId: string, startNode: NodeItem) => {
 
 const readUserSettings = async (userId: string) => {
   const res = await ddb
-    .get({ TableName: USER_SETTINGS_TABLE, Key: { userId } })
+    .get({ TableName: USER_SETTINGS_TABLE, Key: { userId }, ConsistentRead: true })
     .promise();
   return (res.Item as UserSettings | undefined) ?? null;
 };
@@ -387,6 +388,12 @@ const mapMessagesForGemini = (messages: Message[]) =>
   }));
 
 const ALLOWED_LLM_PROVIDERS: LLMProvider[] = ["openai", "openrouter", "anthropic", "gemini"];
+const DEFAULT_LLM_MODELS: Record<LLMProvider, string> = {
+  openai: "gpt-4o-mini",
+  openrouter: "openai/gpt-4o-mini",
+  anthropic: "claude-haiku-5-5",
+  gemini: "gemini-3.5-flash-lite",
+};
 
 const fetchWithTimeout = async (input: RequestInfo, init: RequestInit, timeoutMs: number) => {
   const controller = new AbortController();
@@ -403,11 +410,12 @@ const saveUserSettings = async (userId: string, input: { llmProvider: LLMProvide
     throw new AppError("INVALID_PROVIDER", "Unsupported LLM provider", 400);
   }
   if (!input.model) throw new AppError("INVALID_MODEL", "model is required", 400);
-  if (!input.apiKey) throw new AppError("LLM_API_KEY_MISSING", "apiKey is required", 400);
-
-  const apiKeyEncrypted = await encryptApiKey(input.apiKey);
+  const previous = input.apiKey ? null : await readUserSettings(userId);
+  if (!input.apiKey && (!previous?.apiKeyEncrypted || previous.llmProvider !== input.llmProvider)) {
+    throw new AppError("LLM_API_KEY_MISSING", "Enter an API key for the selected provider.", 400);
+  }
+  const apiKeyEncrypted = input.apiKey ? await encryptApiKey(input.apiKey) : previous!.apiKeyEncrypted!;
   const now = nowIso();
-  cacheApiKey(userId, input.apiKey);
   await ddb
     .put({
       TableName: USER_SETTINGS_TABLE,
@@ -420,7 +428,9 @@ const saveUserSettings = async (userId: string, input: { llmProvider: LLMProvide
       },
     })
     .promise();
-  return { llmProvider: input.llmProvider, model: input.model, apiKeyMasked: maskApiKey(input.apiKey) };
+  if (input.apiKey) cacheApiKey(userId, input.apiKey, apiKeyEncrypted);
+  const apiKey = input.apiKey || await resolveApiKey(userId, apiKeyEncrypted);
+  return { llmProvider: input.llmProvider, model: input.model, apiKeyMasked: maskApiKey(apiKey) };
 };
 
 const callLLM = async (userId: string, messages: Message[]): Promise<Message> => {
@@ -430,7 +440,9 @@ const callLLM = async (userId: string, messages: Message[]): Promise<Message> =>
   }
   const apiKey = await resolveApiKey(userId, settings.apiKeyEncrypted);
   const provider: LLMProvider = settings.llmProvider || "openai";
-  const model = settings.model || "gpt-4o-mini";
+  // Repair the old cross-provider default while retaining intentionally selected models.
+  const model = !settings.model || (provider !== "openai" && settings.model === "gpt-4o-mini")
+    ? DEFAULT_LLM_MODELS[provider] : settings.model;
   const timeoutMs = 30_000;
 
   if (provider === "openai") {
@@ -497,7 +509,8 @@ const callLLM = async (userId: string, messages: Message[]): Promise<Message> =>
       throw new AppError("LLM_REQUEST_FAILED", text || "LLM request failed", 502);
     }
     const data = (await res.json()) as any;
-    const content = data?.content?.[0]?.text ?? "(empty response)";
+    const content = data?.content?.filter((block: { type: string }) => block.type === "text")
+      .map((block: { text: string }) => block.text).join("\n") || "(empty response)";
     return { role: "assistant", content, createdAt: nowIso() };
   }
 
@@ -577,13 +590,13 @@ export const handler = async (
     // POST /v1/me/settings
     if (method === "POST" && path === "/v1/me/settings") {
       const body = parseBody<{ llmProvider?: LLMProvider; model?: string; apiKey?: string }>(event);
-      if (!ensureBody(body, ["llmProvider", "model", "apiKey"])) {
-        return error("VALIDATION_ERROR", "llmProvider, model, apiKey are required");
+      if (!ensureBody(body, ["llmProvider", "model"])) {
+        return error("VALIDATION_ERROR", "llmProvider and model are required");
       }
       const result = await saveUserSettings(userId, {
         llmProvider: body.llmProvider as LLMProvider,
-        model: body.model as string,
-        apiKey: body.apiKey as string,
+        model: (body.model as string).trim(),
+        apiKey: body.apiKey?.trim() || "",
       });
       return json(200, result);
     }

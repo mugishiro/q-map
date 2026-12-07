@@ -319,7 +319,7 @@ export const TreeView = ({
         className="tree gitk-shell gitk-with-list"
         style={{ height: "100%", minHeight: `${MIN_CANVAS_HEIGHT}px` }}
       >
-        <div className="gitk-list-toolbar">
+        <div className="gitk-list-toolbar" hidden={!graphNodes.length}>
           <div className="gitk-toolbar">
             {showScrollControls && (
               <div className="gitk-scroll-controls" aria-label={t("tree.scroll")}>
@@ -367,7 +367,7 @@ export const TreeView = ({
         </div>
         <div className="gitk-body" style={{ height }}>
           <div ref={canvasRef} className="gitk-canvas" style={{ height }}>
-            <div className="gitk-graph" style={{ width, height }}>
+            <div className="gitk-graph" style={{ width: graphNodes.length ? width : "100%", height }}>
               {!graphNodes.length && <div className="gitk-empty">{t("tree.empty")}</div>}
               <svg className="gitk-svg" width={width} height={height}>
                 {edges.map((e, idx) => {
@@ -461,7 +461,7 @@ export const TreeView = ({
               })}
             </div>
           </div>
-          {listOpen && (
+          {listOpen && graphNodes.length > 0 && (
             <div
               className="gitk-list"
               style={{ height, "--list-width": `${listWidth}px` } as CSSProperties & {

@@ -29,6 +29,7 @@ vi.mock("./api", () => {
     setToken: vi.fn(),
     getToken: vi.fn(),
     clearToken: vi.fn(),
+    getSettings: vi.fn(),
   };
   return { api: apiMock };
 });
@@ -52,6 +53,7 @@ const setupMatchMedia = () => {
 describe("later node promotion", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "gpt-4o-mini", apiKeyMasked: "sk-****" });
     setupMatchMedia();
     Object.defineProperty(HTMLElement.prototype, "scrollTo", {
       value: vi.fn(),

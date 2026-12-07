@@ -1,6 +1,7 @@
 import {
     ComponentPropsWithoutRef,
     RefObject,
+    ReactNode,
     useEffect,
     useMemo,
     useRef,
@@ -117,7 +118,10 @@ const markdownComponents = {
 type Props = {
     path: Node[];
     loading: boolean;
-    onSend: (input: { message: string; baseNodeId?: string }) => Promise<void>;
+    sendDisabled?: boolean;
+    sendDisabledReason?: string;
+    emptyContent?: ReactNode;
+    onSend: (input: { message: string; baseNodeId?: string }) => Promise<void | boolean>;
     onAddLater: (input: { summary: string }) => Promise<void>;
     draft: string;
     onDraftChange: (value: string) => void;
@@ -149,6 +153,9 @@ type ChatMessageView = ChatMessage & {
 export const ChatPanel = ({
     path,
     loading,
+    sendDisabled = false,
+    sendDisabledReason,
+    emptyContent,
     onSend,
     onAddLater,
     draft,
@@ -338,9 +345,9 @@ export const ChatPanel = ({
     }, [streaming?.shown]);
 
     const send = async () => {
-        if (!draft.trim()) return;
-        await onSend({ message: draft.trim() });
-        onDraftChange("");
+        if (loading || sendDisabled || !draft.trim()) return;
+        const sent = await onSend({ message: draft.trim() });
+        if (sent !== false) onDraftChange("");
     };
 
     const addLater = async () => {
@@ -398,7 +405,7 @@ export const ChatPanel = ({
                 )}
                 <div className="chat-log-body">
                     {history.length === 0 && (
-                        <div className="empty">{t("chat.empty")}</div>
+                        emptyContent ?? <div className="empty">{t("chat.empty")}</div>
                     )}
                     {history.map((m, idx) => (
                         <div
@@ -518,9 +525,9 @@ export const ChatPanel = ({
                     <button
                         className="btn solid icon-only"
                         onClick={send}
-                        disabled={loading}
+                        disabled={loading || sendDisabled || !draft.trim()}
                         aria-label={t("chat.send")}
-                        title={t("chat.send")}
+                        title={sendDisabled ? sendDisabledReason : t("chat.send")}
                     >
                         <span className="btn-icon" aria-hidden="true">
                             <svg

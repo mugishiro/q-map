@@ -148,14 +148,14 @@ vi.mock("aws-sdk", () => {
     encrypt(params) {
       return {
         promise: async () => ({
-          CiphertextBlob: Buffer.from(params.Plaintext).toString("base64"),
+          CiphertextBlob: Buffer.from(params.Plaintext),
         }),
       };
     }
     decrypt(params) {
       return {
         promise: async () => ({
-          Plaintext: Buffer.from(params.CiphertextBlob.toString(), "base64"),
+          Plaintext: Buffer.from(params.CiphertextBlob),
         }),
       };
     }
@@ -366,4 +366,69 @@ describe("route validations", () => {
     const payload = JSON.parse(res.body);
     expect(payload.error.code).toBe("DELETE_NOT_ALLOWED");
   });
+});
+
+describe("provider settings", () => {
+  it("retains a key only for the same provider and requires a new key when switching", async () => {
+    const userId = "settings-user";
+    const save = (body) => handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body }));
+    const initial = await save({ llmProvider: "openai", model: "gpt-4o-mini", apiKey: "sk-initial-test" });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.body).not.toContain("sk-initial-test");
+    const encrypted = tables.USER_SETTINGS[0].apiKeyEncrypted;
+    const edit = await save({ llmProvider: "openai", model: "custom-openai-model" });
+    expect(edit.statusCode).toBe(200);
+    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBe(encrypted);
+    expect(tables.USER_SETTINGS[0].model).toBe("custom-openai-model");
+    const change = await save({ llmProvider: "gemini", model: "gemini-3.5-flash-lite" });
+    expect(change.statusCode).toBe(400);
+    expect(JSON.parse(change.body).error.code).toBe("LLM_API_KEY_MISSING");
+    expect(tables.USER_SETTINGS[0].llmProvider).toBe("openai");
+    const newKey = await save({ llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKey: "AIza-new-test" });
+    expect(newKey.statusCode).toBe(200);
+    expect(tables.USER_SETTINGS[0].llmProvider).toBe("gemini");
+    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).not.toBe(encrypted);
+    expect(newKey.body).not.toContain("AIza-new-test");
+  });
+
+  it("requires an initial key", async () => {
+    const res = await handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId: "new-settings-user", body: { llmProvider: "openai", model: "gpt-4o-mini" } }));
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).error.code).toBe("LLM_API_KEY_MISSING");
+    expect(tables.USER_SETTINGS).toHaveLength(0);
+  });
+
+  it.each([
+    ["gemini", "gemini-3.5-flash-lite"],
+    ["anthropic", "claude-haiku-5-5"],
+    ["openrouter", "openai/gpt-4o-mini"],
+  ])("repairs the old default when calling %s", async (provider, model) => {
+    const userId = `model-${provider}`;
+    tables.TOPICS.push({ userId, topicId: "topic#model", name: "Model test", createdAt: now(), updatedAt: now() });
+    tables.USER_SETTINGS.push({ userId, llmProvider: provider, model: "gpt-4o-mini", apiKeyEncrypted: Buffer.from("test-key").toString("base64") });
+    global.fetch.mockImplementationOnce(async (url, init) => {
+      const payload = JSON.parse(init.body);
+      if (provider === "gemini") expect(url).toContain(`/models/${model}:generateContent`);
+      else expect(payload.model).toBe(model);
+      return { ok: true, json: async () => provider === "gemini"
+        ? { candidates: [{ content: { parts: [{ text: "Gemini reply" }] } }] }
+        : provider === "anthropic" ? { content: [{ type: "thinking", thinking: "internal" }, { type: "text", text: "Claude reply" }] }
+        : { choices: [{ message: { content: "OpenRouter reply" } }] } };
+    });
+    const res = await handler(buildEvent({ method: "POST", path: "/v1/chat", userId, body: { topicId: "topic#model", message: "Hello" } }));
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).node.messages[1].content).toContain("reply");
+  });
+});
+
+it("invalidates a cached key when another Lambda worker changes the encrypted settings", async () => {
+  const userId = "key-cache-user";
+  const save = (apiKey) => handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body: { llmProvider: "openai", model: "gpt-4o-mini", apiKey } }));
+  const first = JSON.parse((await save("old-key-01")).body);
+  const firstCiphertext = tables.USER_SETTINGS[0].apiKeyEncrypted;
+  const second = JSON.parse((await save("new-key-02")).body);
+  tables.USER_SETTINGS[0].apiKeyEncrypted = firstCiphertext;
+  const current = JSON.parse((await handler(buildEvent({ method: "GET", path: "/v1/me/settings", userId }))).body);
+  expect(current.apiKeyMasked).toBe(first.apiKeyMasked);
+  expect(current.apiKeyMasked).not.toBe(second.apiKeyMasked);
 });

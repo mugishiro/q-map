@@ -1,4 +1,5 @@
 import { ChatMessage, Node, NodesResponse, PathResponse, Topic, TopicListResponse, UserSettings } from "./types";
+import { parseApiError } from "./api-errors";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -17,16 +18,7 @@ const authHeader = () => {
 const handleResponse = async <T>(res: Response): Promise<T> => {
   const text = await res.text();
   if (!res.ok) {
-    let message = `HTTP ${res.status}`;
-    if (text) {
-      try {
-        const data = JSON.parse(text);
-        message = data?.error?.message || data?.message || text || message;
-      } catch {
-        message = text || message;
-      }
-    }
-    throw new Error(message);
+    throw parseApiError(text, res.status);
   }
   return text ? (JSON.parse(text) as T) : ({} as T);
 };
