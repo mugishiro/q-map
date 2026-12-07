@@ -1,120 +1,26 @@
-import { branchControls, type Point } from "./tree-geometry";
+import { layoutTree, type TreeRecord } from "./tree-layout";
+export { growBranch, smoothProgress } from "./tree-geometry";
 
-type Placement = [parent: number, lane: number, row: number];
-
-const basePatterns: Placement[][] = [
-  [
-    [-1, 1, 0],
-    [0, 1, 1],
-    [1, 1, 2], [1, 3, 2],
-    [2, 1, 3], [3, 3, 3],
-    [4, 1, 4], [4, 2, 4], [5, 4, 4],
-    [6, 1, 5], [7, 2, 5],
-  ],
-  [
-    [-1, 2, 0],
-    [0, 2, 1],
-    [1, 1, 2], [1, 3, 2],
-    [2, 1, 3], [3, 3, 3],
-    [4, 0, 4], [4, 2, 4], [5, 3, 4],
-    [6, 0, 5], [7, 2, 5], [8, 4, 5],
-  ],
-  [
-    [-1, 3, 0],
-    [0, 3, 1],
-    [1, 1, 2], [1, 3, 2],
-    [2, 1, 3], [3, 3, 3],
-    [4, 0, 4], [4, 1, 4], [5, 2, 4], [5, 4, 4],
-    [7, 1, 5], [8, 2, 5],
-  ],
-  [
-    [-1, 2, 0],
-    [0, 2, 1],
-    [1, 0, 2], [1, 2, 2], [1, 4, 2],
-    [2, 0, 3], [3, 2, 3], [4, 4, 3],
-    [6, 1, 4], [6, 3, 4],
-    [8, 1, 5], [9, 3, 5],
-  ],
-  [
-    [-1, 1, 0],
-    [0, 1, 1],
-    [1, 1, 2],
-    [2, 2, 3], [2, 0, 3],
-    [3, 2, 4], [3, 4, 4], [4, 0, 4],
-    [5, 2, 5], [6, 4, 5], [7, 0, 5],
-  ],
-  [
-    [-1, 2, 0],
-    [0, 2, 1],
-    [1, 1, 2], [1, 3, 2],
-    [2, 0, 3], [2, 2, 3], [3, 4, 3],
-    [4, 0, 4], [5, 2, 4], [6, 4, 4],
-    [8, 1, 5], [8, 3, 5],
-  ],
-  [
-    [-1, 2, 0],
-    [0, 1, 1], [0, 3, 1],
-    [1, 1, 2], [2, 3, 2],
-    [3, 0, 3], [3, 2, 3], [4, 4, 3],
-    [5, 0, 4], [6, 2, 4], [7, 4, 4],
-    [9, 1, 5], [9, 3, 5],
-  ],
-  [
-    [-1, 0, 0],
-    [0, 0, 1], [0, 2, 1],
-    [1, 0, 2], [2, 2, 2], [2, 4, 2],
-    [3, 0, 3], [4, 2, 3], [5, 4, 3],
-    [7, 1, 4], [7, 3, 4],
-    [9, 1, 5], [10, 4, 5],
-  ],
-  [
-    [-1, 3, 0],
-    [0, 3, 1],
-    [1, 2, 2], [1, 4, 2],
-    [2, 1, 3], [2, 3, 3], [3, 4, 3],
-    [4, 0, 4], [4, 2, 4], [5, 3, 4], [6, 4, 4],
-    [7, 0, 5], [9, 3, 5],
-  ],
-  [
-    [-1, 1, 0],
-    [0, 0, 1], [0, 2, 1],
-    [1, 0, 2], [2, 2, 2],
-    [3, 0, 3], [4, 2, 3], [4, 4, 3],
-    [5, 0, 4], [6, 1, 4], [7, 4, 4],
-    [9, 1, 5], [10, 3, 5],
-  ],
-  [
-    [-1, 2, 0],
-    [0, 2, 1],
-    [1, 0, 2], [1, 2, 2], [1, 4, 2],
-    [2, 0, 3], [3, 1, 3], [3, 3, 3], [4, 4, 3],
-    [5, 0, 4], [6, 1, 4], [7, 3, 4],
-    [10, 1, 5], [11, 3, 5],
-  ],
-  [
-    [-1, 1, 0],
-    [0, 1, 1],
-    [1, 1, 2], [1, 4, 2],
-    [2, 0, 3], [2, 2, 3], [3, 4, 3],
-    [4, 0, 4], [5, 1, 4], [5, 3, 4],
-    [7, 0, 5], [8, 1, 5], [9, 3, 5],
-  ],
+// Example conversations specify relationships only, just like the real API data.
+const parentsByPattern: number[][] = [
+  [-1, 0, 1, 1, 2, 3, 4, 4, 5, 6, 7],
+  [-1, 0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 8],
+  [-1, 0, 1, 1, 2, 3, 4, 4, 5, 5, 7, 8],
+  [-1, 0, 1, 1, 1, 2, 3, 4, 6, 6, 8, 9],
+  [-1, 0, 1, 2, 2, 3, 3, 4, 5, 6, 7],
+  [-1, 0, 1, 1, 2, 2, 3, 4, 5, 6, 8, 8],
+  [-1, 0, 0, 1, 2, 3, 3, 4, 5, 6, 7, 9, 9],
+  [-1, 0, 0, 1, 2, 2, 3, 4, 5, 7, 7, 9, 10],
+  [-1, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 9],
+  [-1, 0, 0, 1, 2, 3, 4, 4, 5, 6, 7, 9, 10],
+  [-1, 0, 1, 1, 1, 2, 3, 3, 4, 5, 6, 7, 10, 11],
+  [-1, 0, 1, 1, 2, 2, 3, 4, 5, 5, 7, 8, 9],
 ];
-
-// Each composition also has a reflected version, with the same parent relationships.
-const patterns = basePatterns.flatMap((pattern) => [
-  pattern,
-  pattern.map(([parent, lane, row]): Placement => [parent, 4 - lane, row]),
-]);
-
-export const DEMO_PATTERN_COUNT = patterns.length;
+export const DEMO_PATTERN_COUNT = parentsByPattern.length * 2;
 export const DEMO_FADE_DURATION = 400;
-
 export type DemoNode = {
-  id: string;
-  x: number;
-  y: number;
-  parent: number;
+  id: string; x: number; y: number; parent: number; depth: number;
+  children: string[]; descendantCount: number;
 };
 
 export function chooseDemoPattern(previous: number | null, random = Math.random): number {
@@ -126,37 +32,14 @@ export function chooseDemoPattern(previous: number | null, random = Math.random)
 }
 
 export function createDemoGraph(pattern: number): DemoNode[] {
-  const graph: DemoNode[] = [];
-  for (const [parent, lane, row] of patterns[pattern]) {
-    graph.push({
-      id: `node-${graph.length}`,
-      x: 48 + lane * 64,
-      y: 32 + row * 56,
-      parent,
-    });
-  }
-  return graph;
-}
-
-export const smoothProgress = (value: number) => {
-  const t = Math.max(0, Math.min(1, value));
-  return t * t * t * (t * (t * 6 - 15) + 10);
-};
-
-const mix = (a: Point, b: Point, t: number): Point => ({
-  x: a.x + (b.x - a.x) * t,
-  y: a.y + (b.y - a.y) * t,
-});
-
-// Subdivide the curve so its visible endpoint and the moving node are the same point.
-export function growBranch(start: Point, end: Point, progress: number) {
-  const t = smoothProgress(progress);
-  const [control1, control2] = branchControls(start, end);
-  const a = mix(start, control1, t);
-  const b = mix(control1, control2, t);
-  const c = mix(control2, end, t);
-  const d = mix(a, b, t);
-  const e = mix(b, c, t);
-  const tip = mix(d, e, t);
-  return { tip, path: `M ${start.x} ${start.y} C ${a.x} ${a.y}, ${d.x} ${d.y}, ${tip.x} ${tip.y}` };
+  const parents = parentsByPattern[Math.floor(pattern / 2)];
+  const records: TreeRecord[] = parents.map((parent, index) => ({
+    id: `node-${index}`, parentId: parent < 0 ? null : `node-${parent}`, createdAt: String(index).padStart(6, "0"),
+  }));
+  const layout = layoutTree(records, { mirror: pattern % 2 === 1 });
+  return records.map((record, index) => {
+    const node = layout.byId.get(record.id)!;
+    return { id: record.id, x: node.x, y: node.y, parent: parents[index], depth: node.depth,
+      children: node.children, descendantCount: node.descendantCount };
+  });
 }

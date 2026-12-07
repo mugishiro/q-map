@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { DEMO_FADE_DURATION, chooseDemoPattern, createDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
 import { createDemoStory, storyFrame } from "./login-demo-story";
+import { TreeGraphic, type TreeFrame } from "./TreeGraphic";
+import { TREE_LABEL_WIDTH, TREE_PADDING, type LayoutNode, type TreeRecord } from "./tree-layout";
 
 const PATTERN_KEY = "qmap_login_demo_pattern";
 
@@ -27,6 +29,7 @@ export function LoginTreeDemo() {
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
   );
   const historyRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
   const { phase, progress, selected, path } = storyFrame(story, reducedMotion ? story.duration : elapsed);
   const selectedPath = new Set(path);
 
@@ -97,17 +100,50 @@ export function LoginTreeDemo() {
     return () => observer.disconnect();
   }, []);
 
-  const frame: Array<{ x: number; y: number; path?: string; opacity: number }> = [];
+  const frame: Array<TreeFrame> = [];
   for (const [index, node] of graph.entries()) {
     if (node.parent < 0) {
-      frame.push({ x: node.x, y: node.y, opacity: 1 });
+      frame.push({ x: node.x, y: node.y, opacity: 1, labelOpacity: 1 });
       continue;
     }
     const growth = reducedMotion ? 1 : index > phase.created ? 0
       : phase.kind === "grow" && index === phase.node ? progress : 1;
     const branch = growBranch(frame[node.parent], node, growth);
-    frame.push({ ...branch.tip, path: branch.path, opacity: Math.min(growth * 5, 1) });
+    frame.push({ ...branch.tip, path: branch.path, opacity: Math.min(growth * 5, 1), labelOpacity: growth === 1 ? 1 : 0 });
   }
+  const drawing: LayoutNode<TreeRecord>[] = graph.map((node, index) => ({
+    ...node, data: { id: node.id, title: story.exchanges[index].question, label: story.exchanges[index].label },
+    parentId: node.parent < 0 ? null : graph[node.parent].id, relatedIds: [], collapsed: false,
+  }));
+  const drawingFrames = new Map(graph.map((node, index) => [node.id, frame[index]]));
+  const graphWidth = Math.max(...graph.map((node) => node.x)) + TREE_LABEL_WIDTH + TREE_PADDING;
+  const graphHeight = Math.max(...graph.map((node) => node.y)) + TREE_PADDING;
+  const demoScale = 0.8;
+  const activeId = graph[selected].id;
+  useEffect(() => {
+    const element = mapRef.current;
+    if (!element) return;
+    const follow = () => {
+      const width = element.clientWidth / demoScale, height = element.clientHeight / demoScale;
+      let context = path.map((index) => graph[index]);
+      while (context.length > 1 && (Math.max(...context.map((node) => node.x)) - Math.min(...context.map((node) => node.x)) + TREE_LABEL_WIDTH + 40 > width
+        || context[context.length - 1].y - context[0].y + 60 > height)) context = context.slice(1);
+      const created = graph.filter((_, index) => reducedMotion || index <= phase.created);
+      const textWidth = (index: number) => [...story.exchanges[index].label].reduce((sum, char) => sum + (/[^\x00-\x7F]/.test(char) ? 12 : 8), 0);
+      const allLeft = Math.min(...created.map((node) => node.x)) - 16;
+      const allRight = Math.max(...created.map((node) => node.x + 16 + Math.min(TREE_LABEL_WIDTH, textWidth(graph.indexOf(node))))) + 16;
+      const showAllColumns = allRight - allLeft <= width;
+      const left = showAllColumns ? allLeft : Math.min(...context.map((node) => node.x)) - 32;
+      const right = showAllColumns ? allRight : Math.max(...context.map((node) => node.x)) + TREE_LABEL_WIDTH + 24;
+      const top = context[0].y - 32;
+      const bottom = context[context.length - 1].y + 32;
+      element.scrollTo?.({ left: Math.max(0, ((left + right) / 2 - width / 2) * demoScale), top: Math.max(0, ((top + bottom) / 2 - height / 2) * demoScale), behavior: reducedMotion ? "instant" : "smooth" });
+    };
+    follow();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(follow);
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, [activeId, pattern, reducedMotion]);
   const typing = phase.kind === "type" && !reducedMotion;
   const draft = typing ? story.exchanges[phase.node].question.slice(0, Math.ceil(progress * story.exchanges[phase.node].question.length)) : "";
   const pointerProgress = smoothProgress(Math.min(1, progress / 0.65));
@@ -120,35 +156,15 @@ export function LoginTreeDemo() {
     <div className={`login-demo-body${fading && !reducedMotion ? " fading" : ""}`}
       data-pattern={pattern} data-selected-node={graph[selected].id} data-phase={phase.kind}
       data-cycle-duration={story.duration + DEMO_FADE_DURATION}>
-      <div className="login-demo-map">
-        <div className="demo-map-grid" />
-        <svg className="demo-tree" viewBox="0 0 352 352" aria-hidden="true" focusable="false">
-          <g>
-            {graph.map((node, index) => node.parent >= 0 && (
-              <path key={node.id} className={`demo-tree-edge${selectedPath.has(index) ? "" : " branch"}`}
-                data-from={graph[node.parent].id} data-to={node.id} d={frame[index].path}
-                opacity={frame[index].opacity} vectorEffect="non-scaling-stroke" />
-            ))}
-          </g>
-          <g>
-            {graph.map((node, index) => (
-              <g key={node.id} className={`demo-tree-node${selectedPath.has(index) ? "" : " branch"}${selected === index ? " selected" : ""}`}
-                data-node-id={node.id} opacity={frame[index].opacity}>
-                {selected === index && <circle className="demo-tree-selection" cx={frame[index].x} cy={frame[index].y} r="12" vectorEffect="non-scaling-stroke" />}
-                <circle className="demo-tree-node-ring" cx={frame[index].x} cy={frame[index].y} r="7.5" vectorEffect="non-scaling-stroke" />
-                <circle className="demo-tree-node-dot" cx={frame[index].x} cy={frame[index].y} r="2.5" />
-                <text className="demo-tree-label" x={frame[index].x} y={frame[index].y + 23} textAnchor="middle"
-                  opacity={phase.kind === "grow" && index === phase.node && !reducedMotion ? smoothProgress((progress - 0.6) / 0.4) : 1}>
-                  {story.exchanges[index].label}
-                </text>
-              </g>
-            ))}
-          </g>
+      <div className="login-demo-map" ref={mapRef}>
+        <TreeGraphic nodes={drawing} frames={drawingFrames} selectedId={activeId} pathIds={new Set([...selectedPath].map((index) => graph[index].id))}
+          width={graphWidth * demoScale} height={graphHeight * demoScale} viewBox={`0 0 ${graphWidth} ${graphHeight}`}
+          variant="demo" label={(node) => node.label ?? ""}>
           {phase.kind === "select" && !reducedMotion && (
             <path className="demo-pointer" transform={`translate(${pointer.x} ${pointer.y})`}
               d="M 0 0 L 0 17 L 4.5 12.5 L 8 19 L 11 17.5 L 7.5 11 L 14 11 Z" />
           )}
-        </svg>
+        </TreeGraphic>
       </div>
       <div className="login-demo-chat">
         <div className="demo-chat-path">

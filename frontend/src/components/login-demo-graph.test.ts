@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chooseDemoPattern, createDemoGraph, DEMO_PATTERN_COUNT, growBranch, smoothProgress } from "./login-demo-graph";
 import { branchPath } from "./tree-geometry";
+import { TREE_LEVEL_GAP } from "./tree-layout";
 
 describe("login animation patterns", () => {
   it("always chooses a different pattern when a previous one is available", () => {
@@ -24,9 +25,9 @@ describe("login animation patterns", () => {
       expect(new Set(graph.map((node) => `${node.x},${node.y}`)).size).toBe(graph.length);
       graph.forEach((node, position) => {
         expect(node.x).toBeGreaterThan(16);
-        expect(node.x).toBeLessThan(336);
+        expect(Number.isFinite(node.x)).toBe(true);
         expect(node.y).toBeGreaterThan(16);
-        expect(node.y).toBeLessThan(336);
+        expect(node.y).toBe(40 + node.depth * TREE_LEVEL_GAP);
         if (node.parent >= 0) {
           expect(node.parent).toBeLessThan(position);
           expect(graph[node.parent].y).toBeLessThan(node.y);

@@ -1,5 +1,6 @@
 import type { Language } from "../i18n";
 import type { DemoNode } from "./login-demo-graph";
+import { TREE_GROW_DURATION } from "./tree-geometry";
 
 type Exchange = { label: string; question: string; answer: string };
 type Copy = [label: string, question: string, answer: string];
@@ -57,7 +58,7 @@ const copy: Record<Language, { common: Copy[]; routes: Copy[][][] }> = {
   },
 };
 
-export const STORY_TIMING = { select: 1400, type: 1200, grow: 2000, answer: 500, read: 3200 };
+export const STORY_TIMING = { select: 1400, type: 1200, grow: TREE_GROW_DURATION, answer: 500, read: 3200 };
 export type StoryPhase = { kind: "select" | "type" | "grow" | "answer" | "read"; start: number; end: number; from: number; node: number; created: number };
 export type DemoStory = { graph: DemoNode[]; exchanges: Exchange[]; phases: StoryPhase[]; duration: number };
 

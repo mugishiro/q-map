@@ -6,6 +6,16 @@ const STORAGE_KEY = "qmap_lang";
 
 const translations: Record<Language, Record<string, string>> = {
   ja: {
+    "tree.zoomOut": "縮小",
+    "tree.zoomIn": "拡大",
+    "tree.fit": "全体",
+    "tree.selected": "選択へ",
+    "tree.list": "一覧",
+    "tree.search": "会話を探す",
+    "tree.collapse": "枝をたたむ（{count}件）",
+    "tree.expand": "枝を開く（{count}件）",
+    "tree.related": "関連する会話 {count}件",
+    "tree.relatedTitle": "関連する会話",
     "error.apiLimit": "APIの利用上限に達しました。時間をおくか、利用状況を確認してください。",
     "action.retry": "再試行",
     "welcome.setupTitle": "APIキーが必要です",
@@ -107,6 +117,16 @@ const translations: Record<Language, Record<string, string>> = {
     "later.disallowUnderLater": "「あとで聞く」の下には追加できません。",
   },
   en: {
+    "tree.zoomOut": "Zoom out",
+    "tree.zoomIn": "Zoom in",
+    "tree.fit": "Fit",
+    "tree.selected": "Selected",
+    "tree.list": "List",
+    "tree.search": "Find a conversation",
+    "tree.collapse": "Collapse branch ({count})",
+    "tree.expand": "Expand branch ({count})",
+    "tree.related": "Related conversations ({count})",
+    "tree.relatedTitle": "Related conversations",
     "error.apiLimit": "The API usage limit was reached. Try later or check your usage with the service.",
     "action.retry": "Retry",
     "welcome.setupTitle": "An API key is required",

@@ -58,7 +58,7 @@ describe("login diagram playback", () => {
     act(() => vi.advanceTimersByTime(300000));
     expect(diagram).toHaveAttribute("data-pattern", previous);
     expect(requestAnimationFrame).not.toHaveBeenCalled();
-    container.querySelectorAll(".demo-tree-node").forEach((node) => expect(node).toHaveAttribute("opacity", "1"));
+    container.querySelectorAll(".qtree-node").forEach((node) => expect(node).toHaveAttribute("opacity", "1"));
   });
 
   it("suspends playback while the page is hidden and restarts on return", () => {
