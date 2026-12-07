@@ -17,6 +17,7 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
   const reduced = useReducedMotion();
   const viewportRef = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
+  const focusRequested = useRef(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [listOpen, setListOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -34,7 +35,7 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
       if (!ancestors.some((id) => current.has(id))) return current;
       const next = new Set(current); ancestors.forEach((id) => next.delete(id)); return next;
     });
-  }, [layout.parents, selectedNodeId]);
+  }, [nodes, selectedNodeId]);
 
   const measure = useCallback(() => {
     const element = viewportRef.current;
@@ -54,7 +55,8 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
 
   const focusNode = useCallback((always = false, scale = zoom) => {
     const element = viewportRef.current;
-    const node = selectedNodeId ? layout.byId.get(selectedNodeId) : undefined;
+    const visibleSelection = treeAncestors(layout.parents, selectedNodeId).reverse().find((id) => layout.byId.has(id));
+    const node = visibleSelection ? layout.byId.get(visibleSelection) : undefined;
     if (!element || !node) return;
     const width = element.clientWidth || 640, height = element.clientHeight || 520;
     const left = node.x * scale - 40, right = (node.x + TREE_LABEL_WIDTH + 30) * scale;
@@ -65,7 +67,7 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
     }
     focused.current = true;
   }, [layout.byId, selectedNodeId, zoom, reduced]);
-  useEffect(() => { focusNode(); }, [focusNode, isMobile]);
+  useEffect(() => { focusNode(focusRequested.current); focusRequested.current = false; }, [focusNode, isMobile]);
 
   const setScale = (next: number) => {
     const element = viewportRef.current;
@@ -76,8 +78,16 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
     requestAnimationFrame(() => element?.scrollTo?.({ left: Math.max(0, centerX * scale - viewport.width / 2), top: Math.max(0, centerY * scale - viewport.height / 2), behavior: "instant" }));
   };
   const fold = (id: string) => {
-    if (pathIds.has(id) && selectedNodeId !== id) onSelect(id);
     setCollapsed((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  };
+  const revealSelected = () => {
+    focusRequested.current = true;
+    setZoom(1);
+    setCollapsed((current) => {
+      const next = new Set(current);
+      treeAncestors(layout.parents, selectedNodeId).slice(0, -1).forEach((id) => next.delete(id));
+      return next;
+    });
   };
   const rect: TreeRect | undefined = layout.nodes.length > 200 ? {
     x: viewport.x / zoom - 200, y: viewport.y / zoom - 160, width: viewport.width / zoom + 400, height: viewport.height / zoom + 320,
@@ -93,7 +103,7 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
         <span>{zoom < 0.01 ? (zoom * 100).toFixed(2) : Math.round(zoom * 100)}%</span>
         <button type="button" onClick={() => setScale(zoom * 1.25)} aria-label={t("tree.zoomIn")} title={t("tree.zoomIn")}>＋</button>
         <button type="button" onClick={() => setScale(Math.min(viewport.width / layout.width, viewport.height / layout.height, 1))}>{t("tree.fit")}</button>
-        <button type="button" onClick={() => { setZoom(1); requestAnimationFrame(() => focusNode(true, 1)); }} disabled={!selectedNodeId}>{t("tree.selected")}</button>
+        <button type="button" onClick={revealSelected} disabled={!selectedNodeId}>{t("tree.selected")}</button>
       </div>
       <button type="button" onClick={() => setListOpen((open) => !open)} aria-label={t("tree.listToggle")} aria-pressed={listOpen}>{t("tree.list")}</button>
     </div>

@@ -55,6 +55,16 @@ describe("readable conversation tree", () => {
     await user.click(list.querySelector("button")!);
     expect(onSelect).toHaveBeenCalledWith("c");
   });
+  it("folds an active branch without navigating away on mobile, and can reveal the selection", async () => {
+    const onSelect = vi.fn();
+    render(<TreeView nodes={records} selectedNodeId="c" onSelect={onSelect} isMobile />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "枝をたたむ（3件）" }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Deeper question" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "選択へ" }));
+    expect(await screen.findByRole("button", { name: "Deeper question" })).toBeInTheDocument();
+  });
   it("opens saved questions without mixing them into the branch geometry", async () => {
     const onSelect = vi.fn(), onPrefill = vi.fn();
     render(<TreeView nodes={records} selectedNodeId="root" onSelect={onSelect} onPrefill={onPrefill}
