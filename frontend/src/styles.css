@@ -2022,6 +2022,7 @@ body[data-grid="off"] .gitk-shell {
     font-size: 14px;
     line-height: 1.9;
     text-wrap: pretty;
+    white-space: pre-line;
 }
 .login-brand {
     margin: 0;

@@ -10,7 +10,7 @@ const translations: Record<Language, Record<string, string>> = {
     "app.errorPrefix": "エラー",
     "auth.label": "認証",
     "auth.login": "ログイン",
-    "auth.description": "会話を残して、途中から分岐。気になったことを、別の枝で続けられます。",
+    "auth.description": "会話の途中で気になったことを、\n別の枝に分けて質問できます。\n元の会話も、いつでも読み返せます。",
     "auth.logout": "ログアウト",
     "action.delete": "削除",
     "auth.loggingIn": "認証中...",
