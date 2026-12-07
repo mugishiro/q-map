@@ -123,6 +123,13 @@ vi.mock("aws-sdk", () => {
     update(params) {
       return {
         promise: async () => {
+          if (params.TableName === process.env.USER_SETTINGS_TABLE_NAME) {
+            let item = tables.USER_SETTINGS.find((u) => u.userId === params.Key.userId);
+            if (!item) { item = { userId: params.Key.userId }; tables.USER_SETTINGS.push(item); }
+            if (params.UpdateExpression.includes("REMOVE apiKeyEncrypted")) delete item.apiKeyEncrypted;
+            item.updatedAt = params.ExpressionAttributeValues[":now"];
+            return { Attributes: { ...item } };
+          }
           if (params.TableName === process.env.NODES_TABLE_NAME) {
             const idx = tables.NODES.findIndex(
               (n) => n.topicId === params.Key.topicId && n.nodeId === params.Key.nodeId
@@ -369,6 +376,68 @@ describe("route validations", () => {
 });
 
 describe("provider settings", () => {
+  it("deletes only the authenticated user's key, blocks chat immediately and preserves history", async () => {
+    const userId = "delete-key-user";
+    const topicId = "topic#keep-history";
+    const settings = (method, body, id = userId) => handler(buildEvent({ method, path: "/v1/me/settings", userId: id, body }));
+    await settings("POST", { llmProvider: "openai", model: "custom-model", apiKey: "sk-delete-test" });
+    await settings("POST", { llmProvider: "gemini", model: "custom-other-model", apiKey: "AIza-keep-test" }, "other-key-user");
+    tables.TOPICS.push({ userId, topicId, name: "Kept topic", createdAt: now(), updatedAt: now() });
+    tables.NODES.push({ userId, topicId, nodeId: "node#kept", title: "Kept conversation", messages: [{ role: "user", content: "Kept question", createdAt: now() }], createdAt: now(), updatedAt: now() });
+    const topics = JSON.stringify(tables.TOPICS), nodes = JSON.stringify(tables.NODES);
+    const otherSettings = { ...tables.USER_SETTINGS[1] };
+    const unauthenticated = await settings("POST", { action: "deleteApiKey" }, null);
+    expect(unauthenticated.statusCode).toBe(401);
+    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBeTruthy();
+    const removed = await settings("POST", { action: "deleteApiKey", userId: "other-key-user" });
+    expect(removed.statusCode).toBe(200);
+    expect(JSON.parse(removed.body)).toEqual({ llmProvider: "openai", model: "custom-model", apiKeyMasked: null });
+    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBeUndefined();
+    expect(tables.USER_SETTINGS[1]).toEqual(otherSettings);
+    expect(JSON.parse((await settings("GET")).body).apiKeyMasked).toBeNull();
+    const fetches = global.fetch.mock.calls.length;
+    const chat = await handler(buildEvent({ method: "POST", path: "/v1/chat", userId, body: { topicId, baseNodeId: "node#kept", message: "Blocked question" } }));
+    expect(JSON.parse(chat.body).error.code).toBe("LLM_API_KEY_MISSING");
+    expect(global.fetch.mock.calls.length).toBe(fetches);
+    expect(JSON.stringify(tables.TOPICS)).toBe(topics);
+    expect(JSON.stringify(tables.NODES)).toBe(nodes);
+    expect((await settings("POST", { action: "deleteApiKey" })).statusCode).toBe(200);
+    const restored = await settings("POST", { llmProvider: "openai", model: "custom-model", apiKey: "sk-readded-test" });
+    expect(restored.statusCode).toBe(200);
+    expect(JSON.parse((await settings("GET")).body).apiKeyMasked).toBe("sk-r****st");
+    expect(JSON.stringify(tables.NODES)).toBe(nodes);
+  });
+
+  it("uses changed model and key for the next question and sends only the selected branch history", async () => {
+    const userId = "branch-settings-user", topicId = "topic#branch-settings";
+    tables.TOPICS.push({ userId, topicId, name: "Branches", createdAt: now(), updatedAt: now() });
+    const makeNode = (id, parentId, question) => ({ userId, topicId, nodeId: id, parentId, title: question, createdAt: now(), updatedAt: now(), messages: [
+      { role: "user", content: question, createdAt: now() }, { role: "assistant", content: `Answer to ${question}`, createdAt: now() },
+    ] });
+    const root = makeNode("node#root", undefined, "Shared context");
+    const selected = makeNode("node#selected", root.nodeId, "Selected branch");
+    const sibling = makeNode("node#sibling", root.nodeId, "Other branch");
+    tables.NODES.push(root, selected, sibling);
+    const originals = JSON.stringify(tables.NODES);
+    const save = (model, apiKey) => handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body: { llmProvider: "openai", model, apiKey } }));
+    const ask = (baseNodeId, message) => handler(buildEvent({ method: "POST", path: "/v1/chat", userId, body: { topicId, baseNodeId, message } }));
+    const expectRequest = (model, key, messages) => global.fetch.mockImplementationOnce(async (_url, init) => {
+      const payload = JSON.parse(init.body);
+      expect(payload.model).toBe(model);
+      expect(init.headers.Authorization).toBe(`Bearer ${key}`);
+      expect(payload.messages.map((m) => m.content)).toEqual(messages);
+      return { ok: true, json: async () => ({ choices: [{ message: { content: "New answer" } }] }) };
+    });
+    await save("first-model", "sk-first-key");
+    expectRequest("first-model", "sk-first-key", [...root.messages, ...selected.messages].map((m) => m.content).concat("Continue selected branch"));
+    expect((await ask(selected.nodeId, "Continue selected branch")).statusCode).toBe(200);
+    await save("second-model", "sk-second-key");
+    expectRequest("second-model", "sk-second-key", root.messages.map((m) => m.content).concat("Start another branch"));
+    expect((await ask(root.nodeId, "Start another branch")).statusCode).toBe(200);
+    expect(JSON.stringify(tables.NODES.slice(0, 3))).toBe(originals);
+    expect(tables.USER_SETTINGS).toHaveLength(1);
+  });
+
   it("retains a key only for the same provider and requires a new key when switching", async () => {
     const userId = "settings-user";
     const save = (body) => handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body }));

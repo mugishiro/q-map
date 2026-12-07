@@ -19,6 +19,7 @@ type Props = {
   showCloseButton?: boolean;
   noCard?: boolean;
   onSaved?: () => void;
+  onKeyDeleted?: () => void;
 };
 
 const SettingsPanel = ({
@@ -27,6 +28,7 @@ const SettingsPanel = ({
   showCloseButton = true,
   noCard = false,
   onSaved,
+  onKeyDeleted,
 }: Props) => {
   const { t } = useI18n();
   const isHeader = variant === "header";
@@ -35,6 +37,7 @@ const SettingsPanel = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [form, setForm] = useState<{ llmProvider: LlmProvider; model: string; apiKey: string }>({
     llmProvider: "openai",
     model: llmProviders.openai.model,
@@ -50,6 +53,7 @@ const SettingsPanel = ({
     drafts.current[form.llmProvider] = { model: form.model, apiKey: form.apiKey };
     setForm({ llmProvider: next, ...(drafts.current[next] ?? { model: llmProviders[next].model, apiKey: "" }) });
     setShowApiKey(false);
+    setConfirmDelete(false);
     setNotice(null);
     setError(null);
   };
@@ -59,6 +63,7 @@ const SettingsPanel = ({
     setLoaded(false);
     setError(null);
     setNotice(null);
+    setConfirmDelete(false);
     try {
       const res: UserSettings = await api.getSettings();
       const llmProvider = res.llmProvider ?? "openai";
@@ -91,9 +96,32 @@ const SettingsPanel = ({
       setSavedProvider(form.llmProvider);
       setCurrentMasked(saved.apiKeyMasked || mask(form.apiKey) || currentMasked);
       drafts.current = {};
+      setConfirmDelete(false);
       setNotice(t("llm.noticeSaved"));
       setForm((f) => ({ ...f, apiKey: "" }));
       onSaved?.();
+    } catch (e) {
+      setError(apiErrorMessage(e, t));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteKey = async () => {
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await api.deleteApiKey();
+      const llmProvider = saved.llmProvider ?? "openai";
+      setForm({ llmProvider, model: modelForProvider(llmProvider, saved.model), apiKey: "" });
+      setSavedProvider(saved.llmProvider);
+      setCurrentMasked(null);
+      drafts.current = {};
+      setShowApiKey(false);
+      setConfirmDelete(false);
+      setNotice(t("llm.noticeDeleted"));
+      onKeyDeleted?.();
     } catch (e) {
       setError(apiErrorMessage(e, t));
     } finally {
@@ -165,7 +193,16 @@ const SettingsPanel = ({
           </button>
         )}
       </div>
-      {notice && <div className="settings-message success">{notice}</div>}
+      {hasSavedKey && <div className="settings-key-delete">
+        {confirmDelete ? <div role="group" aria-label={t("llm.deleteKey")}>
+          <p className="settings-intro" style={{ whiteSpace: "pre-line" }}>{t("llm.deleteConfirm")}</p>
+          <div className="settings-actions">
+            <button className="btn ghost" onClick={() => void deleteKey()} disabled={loading}>{t("llm.confirmDelete")}</button>
+            <button className="btn ghost" onClick={() => setConfirmDelete(false)} disabled={loading}>{t("llm.cancelDelete")}</button>
+          </div>
+        </div> : <button className="btn ghost" onClick={() => setConfirmDelete(true)} disabled={loading || !loaded}>{t("llm.deleteKey")}</button>}
+      </div>}
+      {notice && <div className="settings-message success" role="status">{notice}</div>}
       {error && <div className="settings-message error">{error}{!loaded && <button className="btn ghost" onClick={() => void loadSettings()}>{t("action.retry")}</button>}</div>}
     </div>
   );

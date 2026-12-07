@@ -62,7 +62,7 @@ describe("readable conversation tree", () => {
     await user.click(screen.getByRole("button", { name: "枝をたたむ（3件）" }));
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Deeper question" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "選択へ" }));
+    await user.click(screen.getByRole("button", { name: "選択中の会話へ" }));
     expect(await screen.findByRole("button", { name: "Deeper question" })).toBeInTheDocument();
   });
   it("opens saved questions without mixing them into the branch geometry", async () => {
@@ -91,6 +91,6 @@ describe("readable conversation tree", () => {
     await user.click(screen.getByRole("button", { name: "縮小" }));
     await waitFor(() => expect(screen.getByText("80%")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "全体" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "選択へ" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "選択中の会話へ" })).toBeInTheDocument();
   });
 });

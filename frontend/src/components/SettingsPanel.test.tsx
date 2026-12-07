@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPanel from "./SettingsPanel";
 import { api } from "../api";
 
-vi.mock("../api", () => ({ api: { getSettings: vi.fn(), saveSettings: vi.fn() } }));
+vi.mock("../api", () => ({ api: { getSettings: vi.fn(), saveSettings: vi.fn(), deleteApiKey: vi.fn() } }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -66,5 +66,38 @@ describe("API settings", () => {
     expect(await screen.findByText("Load failed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
     expect(api.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("requires confirmation to delete a saved key and then requires a new key to save", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "custom-model", apiKeyMasked: "sk-****" });
+    vi.mocked(api.deleteApiKey).mockResolvedValue({ llmProvider: "openai", model: "custom-model", apiKeyMasked: null });
+    const onKeyDeleted = vi.fn();
+    render(<SettingsPanel embedded onKeyDeleted={onKeyDeleted} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "APIキーを削除" }));
+    expect(api.deleteApiKey).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(api.deleteApiKey).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "APIキーを削除" }));
+    await user.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(onKeyDeleted).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status")).toHaveTextContent("APIキーを削除しました");
+    expect(screen.getByRole("textbox", { name: "モデル" })).toHaveValue("custom-model");
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "APIキーを削除" })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("sk-…")).toHaveValue("");
+  });
+
+  it("keeps the saved state when deleting the key fails", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "gpt-4o-mini", apiKeyMasked: "sk-****" });
+    vi.mocked(api.deleteApiKey).mockRejectedValue(new Error("Delete failed"));
+    const onKeyDeleted = vi.fn();
+    render(<SettingsPanel embedded onKeyDeleted={onKeyDeleted} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "APIキーを削除" }));
+    await user.click(screen.getByRole("button", { name: "削除する" }));
+    expect(await screen.findByText("Delete failed")).toBeInTheDocument();
+    expect(onKeyDeleted).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
   });
 });

@@ -433,6 +433,19 @@ const saveUserSettings = async (userId: string, input: { llmProvider: LLMProvide
   return { llmProvider: input.llmProvider, model: input.model, apiKeyMasked: maskApiKey(apiKey) };
 };
 
+const deleteUserApiKey = async (userId: string) => {
+  const result = await ddb.update({
+    TableName: USER_SETTINGS_TABLE,
+    Key: { userId },
+    UpdateExpression: "SET updatedAt = :now REMOVE apiKeyEncrypted",
+    ExpressionAttributeValues: { ":now": nowIso() },
+    ReturnValues: "ALL_NEW",
+  }).promise();
+  apiKeyCache.delete(userId);
+  const settings = result.Attributes as UserSettings | undefined;
+  return { llmProvider: settings?.llmProvider || null, model: settings?.model || null, apiKeyMasked: null };
+};
+
 const callLLM = async (userId: string, messages: Message[]): Promise<Message> => {
   const settings = await readUserSettings(userId);
   if (!settings || !settings.apiKeyEncrypted) {
@@ -589,7 +602,8 @@ export const handler = async (
 
     // POST /v1/me/settings
     if (method === "POST" && path === "/v1/me/settings") {
-      const body = parseBody<{ llmProvider?: LLMProvider; model?: string; apiKey?: string }>(event);
+      const body = parseBody<{ action?: string; llmProvider?: LLMProvider; model?: string; apiKey?: string }>(event);
+      if (body.action === "deleteApiKey") return json(200, await deleteUserApiKey(userId));
       if (!ensureBody(body, ["llmProvider", "model"])) {
         return error("VALIDATION_ERROR", "llmProvider and model are required");
       }

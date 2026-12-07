@@ -114,6 +114,14 @@ export const api = {
     });
     return handleResponse<UserSettings>(res);
   },
+  async deleteApiKey(): Promise<UserSettings> {
+    const res = await fetch(`${API_BASE}/v1/me/settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...authHeader() },
+      body: JSON.stringify({ action: "deleteApiKey" }),
+    });
+    return handleResponse<UserSettings>(res);
+  },
   async deleteNode(nodeId: string): Promise<void> {
     const res = await fetch(`${API_BASE}/v1/nodes/${encodeURIComponent(nodeId)}`, {
       method: "DELETE",

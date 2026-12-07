@@ -1015,9 +1015,15 @@ function App() {
                             showCloseButton={false}
                             onSaved={() => {
                                 setLlmConfigured(true);
+                                setLlmLoadError(false);
                                 setShowLlmModal(false);
                                 setError(null);
                                 setTimeout(() => chatInputRef.current?.focus({ preventScroll: true }), 0);
+                            }}
+                            onKeyDeleted={() => {
+                                setLlmConfigured(false);
+                                setLlmLoadError(false);
+                                setError(null);
                             }}
                         />
                     </div>

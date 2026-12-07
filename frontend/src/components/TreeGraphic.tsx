@@ -59,10 +59,11 @@ export function TreeGraphic<T extends TreeRecord>({ nodes, frames, selectedId, p
             <g className="qtree-hit" {...(onSelect ? activate(() => onSelect(node.id)) : {})} aria-label={onSelect ? full : undefined}
               aria-pressed={onSelect ? selected : undefined} data-testid={onSelect ? "gitk-node" : undefined} data-node-id={node.id} data-x={p.x} data-y={p.y}>
               <title>{full}</title>
+              {selected && !overview && <rect className="qtree-current-area" x="-12" y="-26" width={TREE_LABEL_WIDTH + 30} height="52" rx="5" opacity={p.labelOpacity} vectorEffect="non-scaling-stroke" />}
               <rect className="qtree-hit-area" x="-12" y="-26" width={TREE_LABEL_WIDTH + 30} height="52" rx="5" />
-              {selected && <circle className="qtree-selection" r="12" vectorEffect="non-scaling-stroke" />}
               <circle className="qtree-ring" r="7.5" vectorEffect="non-scaling-stroke" />
-              <circle className="qtree-dot" r="2.5" />
+              {selected ? <path className="qtree-current-mark" d="M-3 0l2 2 4-4" vectorEffect="non-scaling-stroke" />
+                : <circle className="qtree-dot" r={pathIds.has(node.id) ? 3.3 : 2.5} />}
               {!overview && <foreignObject x="16" y={-TREE_LABEL_HEIGHT / 2} width={TREE_LABEL_WIDTH} height={TREE_LABEL_HEIGHT} opacity={p.labelOpacity}>
                 <div className="qtree-label-box"><span className="qtree-label">{text}</span>
                   {node.collapsed && <span className="qtree-folded-count">+{node.descendantCount}</span>}

@@ -16,6 +16,10 @@ enables chat with your chosen provider.
 
 The AWS-hosted frontend uses a CloudFront HTTPS URL, Cognito login, and the API Gateway endpoint. The deployment script reads the actual URLs and public client ID from Terraform, so the browser uses the correct authentication and CORS settings. LLM requests use each user's registered API key; API keys are encrypted with KMS before storage.
 
+Each account has one active provider, model and API key. Changing them applies to the next question across all conversations, while existing messages are kept. Each request includes only the history from the root to the selected conversation, followed by the new question. Other branches and descendants of that point are excluded.
+
+API settings can remove the saved key without deleting conversations or the selected provider/model. The authenticated settings endpoint accepts `POST /v1/me/settings` with `{ "action": "deleteApiKey" }`. Removal clears the encrypted key and its local cache; a key must be registered again before sending another question. This removes QMap's copy of the key; revocation is managed by the provider.
+
 ```bash
 # AWS credentials and Terraform 1.13.1 are required.
 bash scripts/bootstrap-state.sh

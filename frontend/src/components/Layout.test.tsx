@@ -17,6 +17,14 @@ describe("Layout", () => {
     expect(screen.getByText("CENTER")).toBeInTheDocument();
     expect(screen.getByText("RIGHT")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    expect(screen.queryByText("QMap")).not.toBeInTheDocument();
+  });
+
+  it("keeps mobile navigation available without a brand row", () => {
+    render(<Layout {...baseProps} isMobile headerAction={<button>ツリーを開く</button>} />);
+    expect(screen.getByRole("banner")).toContainElement(screen.getByRole("button", { name: "ツリーを開く" }));
+    expect(screen.queryByText("QMap")).not.toBeInTheDocument();
   });
 
   it("モバイルでは履歴ドロワーに左パネルを表示する", async () => {

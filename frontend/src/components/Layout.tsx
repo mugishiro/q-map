@@ -46,12 +46,11 @@ export const Layout = ({
             data-section={mobileSection}
         >
             <div className={`grid ${leftCollapsed ? "collapsed-left" : ""}`}>
-                <header className="app-header topbar">
-                    <div className="brand">QMap</div>
-                    {headerAction && (
+                {isMobile && headerAction && (
+                    <header className="app-header topbar">
                         <div className="topbar-actions">{headerAction}</div>
-                    )}
-                </header>
+                    </header>
+                )}
                 {!isMobile && (
                     <aside
                         className={`panel left ${leftCollapsed ? "collapsed" : ""}`}
