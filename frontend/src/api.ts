@@ -122,6 +122,16 @@ export const api = {
     });
     return handleResponse<UserSettings>(res);
   },
+  async revealApiKey(signal?: AbortSignal): Promise<{ apiKey: string; llmProvider: NonNullable<UserSettings["llmProvider"]> }> {
+    const res = await fetch(`${API_BASE}/v1/me/settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...authHeader() },
+      body: JSON.stringify({ action: "revealApiKey" }),
+      cache: "no-store",
+      signal,
+    });
+    return handleResponse(res);
+  },
   async deleteNode(nodeId: string): Promise<void> {
     const res = await fetch(`${API_BASE}/v1/nodes/${encodeURIComponent(nodeId)}`, {
       method: "DELETE",

@@ -67,9 +67,9 @@ const NODES_GSI1 = process.env.NODES_GSI1_NAME ?? ""; // parentId/createdAt
 const NODES_GSI2 = process.env.NODES_GSI2_NAME ?? ""; // userId/updatedAt
 const KMS_KEY_ARN = process.env.KMS_KEY_ARN ?? "";
 
-const json = (status: number, payload: unknown): APIGatewayProxyResultV2 => ({
+const json = (status: number, payload: unknown, headers: Record<string, string> = {}): APIGatewayProxyResultV2 => ({
   statusCode: status,
-  headers: { "content-type": "application/json" },
+  headers: { "content-type": "application/json", ...headers },
   body: JSON.stringify(payload),
 });
 
@@ -603,6 +603,12 @@ export const handler = async (
     // POST /v1/me/settings
     if (method === "POST" && path === "/v1/me/settings") {
       const body = parseBody<{ action?: string; llmProvider?: LLMProvider; model?: string; apiKey?: string }>(event);
+      if (body.action === "revealApiKey") {
+        const settings = await readUserSettings(userId);
+        if (!settings?.apiKeyEncrypted) throw new AppError("LLM_API_KEY_MISSING", "LLM API key is not configured.", 400);
+        const apiKey = await resolveApiKey(userId, settings.apiKeyEncrypted);
+        return json(200, { apiKey, llmProvider: settings.llmProvider || "openai" }, { "cache-control": "no-store", pragma: "no-cache" });
+      }
       if (body.action === "deleteApiKey") return json(200, await deleteUserApiKey(userId));
       if (!ensureBody(body, ["llmProvider", "model"])) {
         return error("VALIDATION_ERROR", "llmProvider and model are required");

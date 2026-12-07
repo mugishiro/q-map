@@ -376,6 +376,28 @@ describe("route validations", () => {
 });
 
 describe("provider settings", () => {
+  it("reveals only the authenticated user's saved key on explicit request and prevents caching", async () => {
+    const userId = "reveal-key-user";
+    const settings = (method, body, id = userId) => handler(buildEvent({ method, path: "/v1/me/settings", userId: id, body }));
+    const save = await settings("POST", { llmProvider: "openai", model: "custom-model", apiKey: "sk-own-test-01" });
+    await settings("POST", { llmProvider: "gemini", model: "other-model", apiKey: "AIza-other-test-02" }, "other-reveal-user");
+    const before = JSON.stringify(tables.USER_SETTINGS);
+    expect(save.body).not.toContain("sk-own-test-01");
+    expect((await settings("GET")).body).not.toContain("sk-own-test-01");
+    expect((await settings("POST", { action: "revealApiKey" }, null)).statusCode).toBe(401);
+    const reveal = await settings("POST", { action: "revealApiKey", userId: "other-reveal-user" });
+    expect(reveal.statusCode).toBe(200);
+    expect(JSON.parse(reveal.body)).toEqual({ llmProvider: "openai", apiKey: "sk-own-test-01" });
+    expect(reveal.headers["cache-control"]).toBe("no-store");
+    expect(reveal.body).not.toContain("AIza-other-test-02");
+    expect(JSON.stringify(tables.USER_SETTINGS)).toBe(before);
+    await settings("POST", { action: "deleteApiKey" });
+    const deleted = await settings("POST", { action: "revealApiKey" });
+    expect(deleted.statusCode).toBe(400);
+    expect(JSON.parse(deleted.body).error.code).toBe("LLM_API_KEY_MISSING");
+    expect(deleted.body).not.toContain("sk-own-test-01");
+  });
+
   it("deletes only the authenticated user's key, blocks chat immediately and preserves history", async () => {
     const userId = "delete-key-user";
     const topicId = "topic#keep-history";

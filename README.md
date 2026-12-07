@@ -20,6 +20,10 @@ Each account has one active provider, model and API key. Changing them applies t
 
 API settings can remove the saved key without deleting conversations or the selected provider/model. The authenticated settings endpoint accepts `POST /v1/me/settings` with `{ "action": "deleteApiKey" }`. Removal clears the encrypted key and its local cache; a key must be registered again before sending another question. This removes QMap's copy of the key; revocation is managed by the provider.
 
+The saved key is shown masked in its own section, with separate controls to reveal, replace or delete it. An explicit authenticated `POST /v1/me/settings` with `{ "action": "revealApiKey" }` returns only the signed-in user's key and sends `Cache-Control: no-store`. Normal settings responses stay masked. The browser hides revealed keys when the panel closes, the service changes or the tab is hidden.
+
+Move the map with mouse dragging, a vertical mouse wheel, Shift + wheel for horizontal scrolling, two-axis trackpad scrolling, or native touch swipes. A focused map also accepts arrow keys and Page Up/Down. Dragging from a node moves the map without selecting that conversation; a click or tap still selects it.
+
 ```bash
 # AWS credentials and Terraform 1.13.1 are required.
 bash scripts/bootstrap-state.sh
