@@ -53,7 +53,13 @@ variable "lambda_timeout_seconds" {
 variable "lambda_memory_mb" {
   description = "Lambda メモリ割当（MB）"
   type        = number
-  default     = 512
+  default     = 256
+}
+
+variable "enable_static_frontend" {
+  description = "Host the frontend on private S3 and CloudFront with an AWS-provided HTTPS URL"
+  type        = bool
+  default     = false
 }
 
 variable "lambda_environment_extras" {

@@ -9,6 +9,7 @@ locals {
     "GET ${local.api_prefix}/topics"                    = "GET ${local.api_prefix}/topics"
     "POST ${local.api_prefix}/topics"                   = "POST ${local.api_prefix}/topics"
     "GET ${local.api_prefix}/topics/{topicId}"          = "GET ${local.api_prefix}/topics/{topicId}"
+    "PATCH ${local.api_prefix}/topics/{topicId}"        = "PATCH ${local.api_prefix}/topics/{topicId}"
     "DELETE ${local.api_prefix}/topics/{topicId}"       = "DELETE ${local.api_prefix}/topics/{topicId}"
     "GET ${local.api_prefix}/topics/{topicId}/nodes"    = "GET ${local.api_prefix}/topics/{topicId}/nodes"
     "GET ${local.api_prefix}/nodes/{nodeId}"            = "GET ${local.api_prefix}/nodes/{nodeId}"
@@ -105,7 +106,8 @@ resource "aws_lambda_function" "bff" {
   function_name    = local.lambda_name
   role             = aws_iam_role.lambda.arn
   handler          = "index.handler"
-  runtime          = "nodejs18.x"
+  runtime          = "nodejs22.x"
+  architectures    = ["arm64"]
   filename         = data.archive_file.lambda_zip.output_path
   source_code_hash = data.archive_file.lambda_zip.output_base64sha256
   timeout          = var.lambda_timeout_seconds
@@ -184,6 +186,11 @@ resource "aws_apigatewayv2_stage" "this" {
   api_id      = aws_apigatewayv2_api.http_api.id
   name        = var.stage
   auto_deploy = true
+
+  default_route_settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+  }
 
   tags = var.tags
 }

@@ -1,5 +1,8 @@
-stage           = "prod"
-region          = "ap-northeast-1"
-callback_urls   = ["https://q-map-prod.vercel.app/callback"]
-logout_urls     = ["https://q-map-prod.vercel.app/logout"]
-allowed_origins = ["https://q-map-prod.vercel.app"]
+stage                  = "prod"
+region                 = "ap-northeast-1"
+enable_static_frontend = true
+# Choose a globally unique prefix before applying.
+domain_prefix          = "qmap-prod-your-unique-suffix"
+callback_urls          = []
+logout_urls            = []
+allowed_origins        = []

@@ -5,63 +5,62 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  terraform:
+  backend:
+    name: Backend tests and Lambda build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Build deployable Lambda bundle
+        run: bash scripts/build-lambda.sh
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
+  frontend:
+    name: Frontend tests and production build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: infra/terraform
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      - name: Check AWS creds
-        id: check_creds
-        run: |
-          if [ -z "${{ secrets.AWS_ACCESS_KEY_ID }}" ] || [ -z "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; then
-            echo "missing=true" >> $GITHUB_OUTPUT
-          else
-            echo "missing=false" >> $GITHUB_OUTPUT
-          fi
       - uses: actions/setup-node@v4
-        if: steps.check_creds.outputs.missing == 'false'
         with:
-          node-version: 18
-      - name: Build Lambda (backend)
-        if: steps.check_creds.outputs.missing == 'false'
-        run: |
-          cd backend
-          npm ci
-          npm run build
-      - uses: hashicorp/setup-terraform@v3
-        if: steps.check_creds.outputs.missing == 'false'
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --run
+      - run: npm run build -- --mode prod
+      - uses: actions/upload-artifact@v4
         with:
-          terraform_version: 1.8.5
-      - uses: aws-actions/configure-aws-credentials@v4
-        if: steps.check_creds.outputs.missing == 'false'
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ap-northeast-1
-      - name: Terraform Init (dev)
-        if: steps.check_creds.outputs.missing == 'false'
-        run: terraform init -reconfigure -backend-config=backend-dev.hcl
-      - name: Terraform Plan (dev)
-        if: steps.check_creds.outputs.missing == 'false'
-        run: terraform plan -var-file=dev.tfvars
-      - name: Terraform Apply (main only)
-        if: steps.check_creds.outputs.missing == 'false' && github.ref == 'refs/heads/main'
-        run: terraform apply -auto-approve -var-file=dev.tfvars
+          name: frontend-static
+          path: frontend/dist
+          if-no-files-found: error
 
-  frontend:
+  terraform:
+    name: Terraform format and validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: hashicorp/setup-terraform@v3
         with:
-          node-version: 18
-      - name: Install deps
-        working-directory: frontend
-        run: npm ci
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
+          terraform_version: "1.13.1"
+      - run: terraform fmt -check -recursive infra/terraform
+      - run: terraform -chdir=infra/terraform init -backend=false
+      - run: terraform -chdir=infra/terraform validate

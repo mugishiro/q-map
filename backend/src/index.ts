@@ -98,9 +98,13 @@ const matchPath = (path: string, pattern: string): Record<string, string> | null
   if (!m) return null;
   const keys = [...pattern.matchAll(/\{([^/]+?)\}/g)].map((p) => p[1]);
   const params: Record<string, string> = {};
-  keys.forEach((k, idx) => {
-    params[k] = m[idx + 1];
-  });
+  try {
+    keys.forEach((k, idx) => {
+      params[k] = decodeURIComponent(m[idx + 1]);
+    });
+  } catch {
+    return null;
+  }
   return params;
 };
 

@@ -61,8 +61,8 @@ module "auth" {
   region        = var.region
   tags          = local.default_tags
   domain_prefix = var.domain_prefix
-  callback_urls = var.callback_urls
-  logout_urls   = var.logout_urls
+  callback_urls = distinct(concat(var.callback_urls, var.enable_static_frontend ? ["${local.frontend_origin}/"] : []))
+  logout_urls   = distinct(concat(var.logout_urls, var.enable_static_frontend ? ["${local.frontend_origin}/"] : []))
 }
 
 module "api" {
@@ -81,7 +81,7 @@ module "api" {
   cognito_user_pool_arn        = module.auth.user_pool_arn
   cognito_user_pool_client_id  = module.auth.user_pool_client_id
   cognito_user_pool_issuer     = module.auth.user_pool_issuer
-  allowed_origins              = var.allowed_origins
+  allowed_origins              = distinct(concat(var.allowed_origins, var.enable_static_frontend ? [local.frontend_origin] : []))
   lambda_timeout_seconds       = var.lambda_timeout_seconds
   lambda_memory_mb             = var.lambda_memory_mb
   lambda_environment_extras    = var.lambda_environment_extras

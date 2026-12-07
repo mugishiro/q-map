@@ -100,7 +100,7 @@ const exchangeCodeForToken = async (code: string, stateFromUrl?: string) => {
   const config = getConfig();
   if (!config) throw new Error("Cognito client/domain is not configured.");
   const storedState = getStoredState();
-  if (storedState && stateFromUrl && storedState !== stateFromUrl) {
+  if (!storedState || !stateFromUrl || storedState !== stateFromUrl) {
     throw new Error("OAuth state mismatch. Please try logging in again.");
   }
   const verifier = getStoredVerifier();

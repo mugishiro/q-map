@@ -16,4 +16,13 @@ describe("lambda helpers", () => {
     expect(params).toEqual({ topicId: "abc" });
     expect(matchPath("/v1/topics/abc", "/v1/topics/{topicId}/nodes")).toBeNull();
   });
+
+  it("decodes topic and node identifiers sent in URLs", () => {
+    expect(matchPath("/v1/topics/topic%23abc/nodes", "/v1/topics/{topicId}/nodes"))
+      .toEqual({ topicId: "topic#abc" });
+    expect(matchPath("/v1/nodes/node%23abc", "/v1/nodes/{nodeId}"))
+      .toEqual({ nodeId: "node#abc" });
+    expect(matchPath("/v1/nodes/%invalid", "/v1/nodes/{nodeId}"))
+      .toBeNull();
+  });
 });

@@ -2,6 +2,8 @@
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfplan
+*.tfplan.json
 
 # Build artifacts
 infra/terraform/modules/api/lambda.zip
