@@ -30,7 +30,6 @@ describe("login animation patterns", () => {
         if (node.parent >= 0) {
           expect(node.parent).toBeLessThan(position);
           expect(graph[node.parent].y).toBeLessThan(node.y);
-          expect(graph[node.parent].delay).toBeLessThan(node.delay);
         }
       });
     }

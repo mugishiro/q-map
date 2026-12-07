@@ -108,8 +108,6 @@ const patterns = basePatterns.flatMap((pattern) => [
 ]);
 
 export const DEMO_PATTERN_COUNT = patterns.length;
-export const BRANCH_DURATION = 1100;
-export const DEMO_INTERVAL = 12000;
 export const DEMO_FADE_DURATION = 400;
 
 export type DemoNode = {
@@ -117,8 +115,6 @@ export type DemoNode = {
   x: number;
   y: number;
   parent: number;
-  branch: boolean;
-  delay: number;
 };
 
 export function chooseDemoPattern(previous: number | null, random = Math.random): number {
@@ -131,17 +127,12 @@ export function chooseDemoPattern(previous: number | null, random = Math.random)
 
 export function createDemoGraph(pattern: number): DemoNode[] {
   const graph: DemoNode[] = [];
-  const siblings = new Map<number, number>();
   for (const [parent, lane, row] of patterns[pattern]) {
-    const sibling = siblings.get(parent) ?? 0;
-    siblings.set(parent, sibling + 1);
     graph.push({
       id: `node-${graph.length}`,
       x: 48 + lane * 64,
       y: 32 + row * 56,
       parent,
-      branch: parent >= 0 && (graph[parent].branch || sibling > 0),
-      delay: parent < 0 ? 0 : graph[parent].delay + 900 + sibling * 240,
     });
   }
   return graph;

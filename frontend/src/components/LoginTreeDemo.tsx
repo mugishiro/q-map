@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { BRANCH_DURATION, DEMO_FADE_DURATION, DEMO_INTERVAL, chooseDemoPattern, createDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../i18n";
+import { DEMO_FADE_DURATION, chooseDemoPattern, createDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
+import { createDemoStory, storyFrame } from "./login-demo-story";
 
 const PATTERN_KEY = "qmap_login_demo_pattern";
 
@@ -14,14 +16,19 @@ function initialPattern() {
 }
 
 export function LoginTreeDemo() {
+  const { language } = useI18n();
   const [pattern, setPattern] = useState(initialPattern);
   const graph = useMemo(() => createDemoGraph(pattern), [pattern]);
+  const story = useMemo(() => createDemoStory(graph, language), [graph, language]);
   const [elapsed, setElapsed] = useState(0);
   const [fading, setFading] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() =>
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
   );
+  const historyRef = useRef<HTMLDivElement>(null);
+  const { phase, progress, selected, path } = storyFrame(story, reducedMotion ? story.duration : elapsed);
+  const selectedPath = new Set(path);
 
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -46,79 +53,133 @@ export function LoginTreeDemo() {
     setElapsed(0);
     setFading(false);
     const start = performance.now();
-    const duration = Math.max(...graph.map((node) => node.delay)) + BRANCH_DURATION;
     let request: number;
+    let holdTimer: number;
     const animate = (now: number) => {
-      const time = Math.min(now - start, duration);
+      const time = Math.min(now - start, story.duration);
       setElapsed(time);
-      if (time < duration) request = requestAnimationFrame(animate);
+      if (time >= story.duration) return;
+      const { phase: current } = storyFrame(story, time);
+      if (current.kind === "read") {
+        // Leave time to read, without running an animation loop during the pause.
+        holdTimer = window.setTimeout(() => { request = requestAnimationFrame(animate); }, current.end - time);
+      } else {
+        request = requestAnimationFrame(animate);
+      }
     };
     request = requestAnimationFrame(animate);
-    // Hold the completed drawing without requesting animation frames, then fade to the next.
-    const fadeTimer = window.setTimeout(() => setFading(true), DEMO_INTERVAL - DEMO_FADE_DURATION);
+    const fadeTimer = window.setTimeout(() => setFading(true), story.duration);
     const nextTimer = window.setTimeout(() => {
       setElapsed(0);
       setFading(false);
       setPattern((current) => chooseDemoPattern(current));
-    }, DEMO_INTERVAL);
+    }, story.duration + DEMO_FADE_DURATION);
     return () => {
       cancelAnimationFrame(request);
+      window.clearTimeout(holdTimer);
       window.clearTimeout(fadeTimer);
       window.clearTimeout(nextTimer);
     };
-  }, [graph, reducedMotion, visible]);
+  }, [story, reducedMotion, visible]);
+
+  useEffect(() => {
+    const history = historyRef.current;
+    history?.scrollTo?.({ top: history.scrollHeight, behavior: reducedMotion ? "instant" : "smooth" });
+  }, [selected, phase.kind, pattern, reducedMotion]);
+
+  useEffect(() => {
+    const history = historyRef.current;
+    if (!history || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      history.scrollTo?.({ top: history.scrollHeight, behavior: "instant" });
+    });
+    observer.observe(history);
+    return () => observer.disconnect();
+  }, []);
 
   const frame: Array<{ x: number; y: number; path?: string; opacity: number }> = [];
-  for (const node of graph) {
+  for (const [index, node] of graph.entries()) {
     if (node.parent < 0) {
       frame.push({ x: node.x, y: node.y, opacity: 1 });
       continue;
     }
-    const progress = reducedMotion ? 1 : Math.max(0, Math.min(1, (elapsed - node.delay) / BRANCH_DURATION));
-    const branch = growBranch(frame[node.parent], node, progress);
-    frame.push({ ...branch.tip, path: branch.path, opacity: Math.min(progress * 5, 1) });
+    const growth = reducedMotion ? 1 : index > phase.created ? 0
+      : phase.kind === "grow" && index === phase.node ? progress : 1;
+    const branch = growBranch(frame[node.parent], node, growth);
+    frame.push({ ...branch.tip, path: branch.path, opacity: Math.min(growth * 5, 1) });
   }
+  const typing = phase.kind === "type" && !reducedMotion;
+  const draft = typing ? story.exchanges[phase.node].question.slice(0, Math.ceil(progress * story.exchanges[phase.node].question.length)) : "";
+  const pointerProgress = smoothProgress(Math.min(1, progress / 0.65));
+  const pointer = {
+    x: graph[phase.from].x + (graph[phase.node].x - graph[phase.from].x) * pointerProgress + 5,
+    y: graph[phase.from].y + (graph[phase.node].y - graph[phase.from].y) * pointerProgress + 5,
+  };
 
   return (
-    <div className={`login-demo-body${fading && !reducedMotion ? " fading" : ""}`} data-pattern={pattern}>
+    <div className={`login-demo-body${fading && !reducedMotion ? " fading" : ""}`}
+      data-pattern={pattern} data-selected-node={graph[selected].id} data-phase={phase.kind}
+      data-cycle-duration={story.duration + DEMO_FADE_DURATION}>
       <div className="login-demo-map">
         <div className="demo-map-grid" />
         <svg className="demo-tree" viewBox="0 0 352 352" aria-hidden="true" focusable="false">
           <g>
             {graph.map((node, index) => node.parent >= 0 && (
-              <path
-                key={node.id}
-                className={`demo-tree-edge${node.branch ? " branch" : ""}`}
-                data-from={graph[node.parent].id}
-                data-to={node.id}
-                d={frame[index].path}
-                opacity={frame[index].opacity}
-                vectorEffect="non-scaling-stroke"
-              />
+              <path key={node.id} className={`demo-tree-edge${selectedPath.has(index) ? "" : " branch"}`}
+                data-from={graph[node.parent].id} data-to={node.id} d={frame[index].path}
+                opacity={frame[index].opacity} vectorEffect="non-scaling-stroke" />
             ))}
           </g>
           <g>
             {graph.map((node, index) => (
-              <g key={node.id} className={`demo-tree-node${node.branch ? " branch" : ""}`}
+              <g key={node.id} className={`demo-tree-node${selectedPath.has(index) ? "" : " branch"}${selected === index ? " selected" : ""}`}
                 data-node-id={node.id} opacity={frame[index].opacity}>
+                {selected === index && <circle className="demo-tree-selection" cx={frame[index].x} cy={frame[index].y} r="12" vectorEffect="non-scaling-stroke" />}
                 <circle className="demo-tree-node-ring" cx={frame[index].x} cy={frame[index].y} r="7.5" vectorEffect="non-scaling-stroke" />
                 <circle className="demo-tree-node-dot" cx={frame[index].x} cy={frame[index].y} r="2.5" />
+                <text className="demo-tree-label" x={frame[index].x} y={frame[index].y + 23} textAnchor="middle"
+                  opacity={phase.kind === "grow" && index === phase.node && !reducedMotion ? smoothProgress((progress - 0.6) / 0.4) : 1}>
+                  {story.exchanges[index].label}
+                </text>
               </g>
             ))}
           </g>
+          {phase.kind === "select" && !reducedMotion && (
+            <path className="demo-pointer" transform={`translate(${pointer.x} ${pointer.y})`}
+              d="M 0 0 L 0 17 L 4.5 12.5 L 8 19 L 11 17.5 L 7.5 11 L 14 11 Z" />
+          )}
         </svg>
       </div>
       <div className="login-demo-chat">
-        {graph.slice(0, 7).map((node, index) => {
-          const progress = reducedMotion ? 1 : smoothProgress((elapsed - node.delay) / 650);
-          return (
-            <div key={node.id} className={`demo-bubble ${index % 2 === 0 ? "demo-bubble-user" : "demo-bubble-bot"}`}
-              style={{ opacity: progress, transform: `translateY(${(1 - progress) * 8}px)` }}>
-              <span className="demo-message-lines"><span /><span /><span /></span>
-            </div>
-          );
-        })}
-        <div className="demo-input"><span className="demo-input-line" /></div>
+        <div className="demo-chat-path">
+          <span className="demo-path-dot" />
+          {path.slice(-2).map((index, position) => (
+            <span key={graph[index].id}>{position > 0 && <span className="demo-path-divider"> / </span>}{story.exchanges[index].label}</span>
+          ))}
+        </div>
+        <div className="demo-chat-history" ref={historyRef}>
+          {path.map((index) => {
+            const exchange = story.exchanges[index];
+            const current = selected === index;
+            const answering = current && phase.kind === "answer" && !reducedMotion;
+            const growing = current && phase.kind === "grow" && !reducedMotion;
+            const entryProgress = growing ? smoothProgress(Math.min(1, progress * 5)) : 1;
+            return (
+              <div className="demo-exchange" key={`${pattern}-${graph[index].id}`} data-node-id={graph[index].id}>
+                <div className="demo-bubble demo-bubble-user" data-role="user"
+                  style={{ opacity: entryProgress, transform: `translateY(${(1 - entryProgress) * 5}px)` }}>{exchange.question}</div>
+                {!growing && <div className="demo-bubble demo-bubble-bot" data-role="assistant"
+                  style={{ opacity: answering ? smoothProgress(progress) : 1 }}>{exchange.answer}</div>}
+              </div>
+            );
+          })}
+        </div>
+        <div className={`demo-input${typing ? " typing" : ""}`}>
+          <span className="demo-input-text">{draft || (language === "ja" ? "続きを聞く" : "Ask a follow-up")}{typing && <span className="demo-caret" />}</span>
+          <svg className="demo-send" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
       </div>
     </div>
   );
