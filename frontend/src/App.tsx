@@ -807,7 +807,7 @@ function App() {
                 {treeNodes.length > 0 && treeNodes.length < 4 && <p className="tree-help">{t("tree.help")}</p>}
                 <TreeView
                     nodes={treeNodes}
-                    selectedNodeId={activeNodeId}
+                    selectedNodeId={activeNode?.type === "later" ? (activeNode.parentIds?.[0] ?? activeNode.parentId) : activeNodeId}
                     onSelect={(nodeId) => {
                         selectNode(nodeId);
                     }}

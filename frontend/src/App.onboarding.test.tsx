@@ -22,6 +22,19 @@ beforeEach(() => {
 });
 
 describe("first-use guidance", () => {
+  it("keeps the parent branch highlighted when opening a saved question from the tree", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "gpt-4o-mini", apiKeyMasked: "sk-****" });
+    vi.mocked(api.listTopics).mockResolvedValue({ items: [{ id: "t1", name: "会話", createdAt: "2026-01-01", updatedAt: "2026-01-01" }], nextCursor: null });
+    const root = { id: "n1", topicId: "t1", title: "親の質問", summary: "", label: "A1", parentId: null, type: "chat" as const, createdAt: "2026-01-01", updatedAt: "2026-01-01", messages: [{ role: "assistant" as const, content: "保存済みの返答", createdAt: "2026-01-01" }] };
+    vi.mocked(api.listNodes).mockResolvedValue({ items: [root, { ...root, id: "later1", type: "later", title: "後で聞く質問", parentId: root.id, messages: [] }] });
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "後で聞く 1 件" }, { timeout: 4000 }));
+    const dialog = screen.getByRole("dialog", { name: "後で聞く" });
+    await user.click(within(dialog).getByRole("button", { name: "後で聞く質問" }));
+    expect(screen.getByRole("button", { name: "親の質問" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByPlaceholderText("わからないことをAIに質問する")).toHaveValue("後で聞く質問");
+  });
   it("explains an empty API balance and keeps the unsent question", async () => {
     vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "gpt-4o-mini", apiKeyMasked: "sk-****" });
     vi.mocked(api.createTopic).mockResolvedValue({ id: "t-new", name: "質問", createdAt: "2026-01-01", updatedAt: "2026-01-01" });
