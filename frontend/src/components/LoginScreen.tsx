@@ -19,84 +19,12 @@ const LoginScreen = ({ onLogin, authError, error, loading = false }: Props) => {
         <div className="login-shell">
             <div className="login-demo" aria-hidden="true">
                 <div className="login-demo-frame">
-                    <div className="login-demo-topbar">
-                        <span>QMap</span>
-                        <span className="login-demo-caption">対話の分岐</span>
-                    </div>
-                    <div className="login-demo-body">
-                        <div className="login-demo-map">
-                            <div className="demo-map-grid" />
-                            <LoginTreeDemo />
-                        </div>
-                        <div className="login-demo-chat">
-                            <div className="demo-bubble demo-bubble-user">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-bubble demo-bubble-bot">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-bubble demo-bubble-user">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-bubble demo-bubble-bot">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-bubble demo-bubble-user">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-bubble demo-bubble-bot">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-bubble demo-bubble-user">
-                                <span className="demo-dots">
-                                    <span />
-                                    <span />
-                                    <span />
-                                </span>
-                            </div>
-                            <div className="demo-input">
-                                <span className="demo-input-line" />
-                            </div>
-                        </div>
-                    </div>
+                    <LoginTreeDemo />
                 </div>
             </div>
             <div className="login-panel">
                 <div className="login-card">
-                    <div className="login-card-header">
-                        <div className="login-brand">QMap</div>
-                    </div>
-                    <div className="login-intro">
-                        <div className="login-intro-title">チャット履歴を可視化する</div>
-                        <div className="login-intro-body">
-                            対話をするとノードが追加されます。
-                            過去のノードから対話をやり直すと、対話履歴が分岐していきます。
-                        </div>
-                    </div>
+                    <h1 className="login-brand">QMap</h1>
                     <button
                         className="btn solid login-primary"
                         onClick={onLogin}
