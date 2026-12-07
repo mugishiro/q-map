@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BRANCH_DURATION, chooseDemoPattern, createDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
+import { BRANCH_DURATION, DEMO_FADE_DURATION, DEMO_INTERVAL, chooseDemoPattern, createDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
 
 const PATTERN_KEY = "qmap_login_demo_pattern";
 
@@ -14,12 +14,20 @@ function initialPattern() {
 }
 
 export function LoginTreeDemo() {
-  const [pattern] = useState(initialPattern);
+  const [pattern, setPattern] = useState(initialPattern);
   const graph = useMemo(() => createDemoGraph(pattern), [pattern]);
   const [elapsed, setElapsed] = useState(0);
+  const [fading, setFading] = useState(false);
+  const [visible, setVisible] = useState(() => !document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() =>
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
   );
+
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
 
   useEffect(() => {
     try { sessionStorage.setItem(PATTERN_KEY, String(pattern)); } catch { /* Storage is optional. */ }
@@ -34,7 +42,9 @@ export function LoginTreeDemo() {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion || !visible) return;
+    setElapsed(0);
+    setFading(false);
     const start = performance.now();
     const duration = Math.max(...graph.map((node) => node.delay)) + BRANCH_DURATION;
     let request: number;
@@ -44,8 +54,19 @@ export function LoginTreeDemo() {
       if (time < duration) request = requestAnimationFrame(animate);
     };
     request = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(request);
-  }, [graph, reducedMotion]);
+    // Hold the completed drawing without requesting animation frames, then fade to the next.
+    const fadeTimer = window.setTimeout(() => setFading(true), DEMO_INTERVAL - DEMO_FADE_DURATION);
+    const nextTimer = window.setTimeout(() => {
+      setElapsed(0);
+      setFading(false);
+      setPattern((current) => chooseDemoPattern(current));
+    }, DEMO_INTERVAL);
+    return () => {
+      cancelAnimationFrame(request);
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(nextTimer);
+    };
+  }, [graph, reducedMotion, visible]);
 
   const frame: Array<{ x: number; y: number; path?: string; opacity: number }> = [];
   for (const node of graph) {
@@ -59,7 +80,7 @@ export function LoginTreeDemo() {
   }
 
   return (
-    <div className="login-demo-body" data-pattern={pattern}>
+    <div className={`login-demo-body${fading && !reducedMotion ? " fading" : ""}`} data-pattern={pattern}>
       <div className="login-demo-map">
         <div className="demo-map-grid" />
         <svg className="demo-tree" viewBox="0 0 352 352" aria-hidden="true" focusable="false">

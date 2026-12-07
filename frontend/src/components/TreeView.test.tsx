@@ -72,7 +72,25 @@ describe("TreeView (git-style graph)", () => {
     const paths = document.querySelectorAll("path.gitk-edge");
     expect(paths.length).toBe(1);
     const d = paths[0].getAttribute("d");
-    expect(d).toMatch(/(L|Q)/); // straight or rounded depending on lane
+    expect(d).toMatch(/C/);
+    const parent = getNode("Root") as HTMLElement;
+    const child = getNode("Child") as HTMLElement;
+    expect(d).toContain(`M ${parseFloat(parent.style.left)} ${parseFloat(parent.style.top)} `);
+    expect(d).toMatch(new RegExp(`${parseFloat(child.style.left)} ${parseFloat(child.style.top)}$`));
+  });
+
+  it("keeps every branch when a child sorts before its parent with the same timestamp", () => {
+    const nodes = [
+      buildNode({ id: "a-child", title: "Child", parentId: "z-root" }),
+      buildNode({ id: "z-root", title: "Root" }),
+      buildNode({ id: "b-sibling", title: "Sibling", parentId: "z-root" }),
+    ];
+    const { container } = render(<TreeView nodes={nodes} selectedNodeId="a-child" onSelect={() => {}} />);
+    expect(container.querySelectorAll("path.gitk-edge")).toHaveLength(2);
+    expect(parseFloat((getNode("Root") as HTMLElement).style.top))
+      .toBeLessThan(parseFloat((getNode("Child") as HTMLElement).style.top));
+    expect(getNode("Child")).toHaveAttribute("data-lane", "0");
+    expect(getNode("Sibling")).toHaveAttribute("data-lane", "1");
   });
 
   it("orders nodes vertically by createdAt", () => {

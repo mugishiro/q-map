@@ -1,6 +1,7 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Node } from "../types";
 import { useI18n } from "../i18n";
+import { branchPath } from "./tree-geometry";
 
 type GraphNode = Node & {
   lane: number;
@@ -39,10 +40,8 @@ const PADDING_X = 24;
 const PADDING_Y = 20;
 const LIST_WIDTH = 280;
 const MIN_CANVAS_HEIGHT = 520;
-const PATH_COLOR = "#22c55e";
-const OTHER_COLOR = "#5ca9e6";
-const PATH_EMPHASIS = 0.92;
-const NON_PATH_OPACITY = 0.62;
+const PATH_COLOR = "var(--tree-main)";
+const OTHER_COLOR = "var(--tree-branch)";
 const TOOLTIP_MAX_WIDTH = 280;
 const TOOLTIP_MARGIN = 12;
 const TOOLTIP_TOP_THRESHOLD = 56;
@@ -54,10 +53,21 @@ const byCreatedAt = (a: Node, b: Node) => {
   return a.createdAt < b.createdAt ? -1 : 1;
 };
 
-const parentKey = (id: string | null | undefined) => id ?? "__root__";
-
 const buildGraph = (nodes: (Node & { isPlaceholder?: boolean; hiddenCount?: number })[], mainRef?: string) => {
-  const sorted = nodes.slice().sort(byCreatedAt);
+  // Parents must precede their children even when timestamps are identical.
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const sorted: Node[] = [];
+  const visited = new Set<string>();
+  const visit = (node: Node) => {
+    if (visited.has(node.id)) return;
+    visited.add(node.id);
+    for (const id of node.parentIds ?? (node.parentId ? [node.parentId] : [])) {
+      const parent = byId.get(id);
+      if (parent) visit(parent);
+    }
+    sorted.push(node);
+  };
+  nodes.slice().sort(byCreatedAt).forEach(visit);
 
   const laneById = new Map<string, number>();
   const processedChildCount = new Map<string, number>();
@@ -129,21 +139,7 @@ const buildGraph = (nodes: (Node & { isPlaceholder?: boolean; hiddenCount?: numb
 const laneX = (lane: number, gap: number) => PADDING_X + lane * gap;
 
 const edgePath = (from: { lane: number; y: number }, to: { lane: number; y: number }, gap: number) => {
-  const x1 = laneX(from.lane, gap);
-  const x2 = laneX(to.lane, gap);
-  const y1 = from.y;
-  const y2 = to.y;
-  // straight if same lane
-  if (from.lane === to.lane) return `M ${x1} ${y1} L ${x1} ${y2}`;
-  // branch: go horizontal at parent level, then down
-  const radius = 5;
-  const dir = x2 > x1 ? 1 : -1;
-  return [
-    `M ${x1} ${y1}`,
-    `L ${x2 - dir * radius} ${y1}`,
-    `Q ${x2} ${y1} ${x2} ${y1 + radius}`,
-    `L ${x2} ${y2}`,
-  ].join(" ");
+  return branchPath({ x: laneX(from.lane, gap), y: from.y }, { x: laneX(to.lane, gap), y: to.y });
 };
 
 export const TreeView = ({
@@ -379,13 +375,15 @@ export const TreeView = ({
                   const edgeColor = isPathEdge ? PATH_COLOR : OTHER_COLOR;
                   const edgeStyle: CSSProperties | undefined = {
                     stroke: edgeColor,
-                    strokeOpacity: isPathEdge ? PATH_EMPHASIS : NON_PATH_OPACITY,
-                    strokeWidth: isPathEdge ? 2.6 : 2,
+                    strokeWidth: 1.8,
                   };
                   return (
                     <path
                       key={`${e.from.lane}-${e.to.lane}-${idx}`}
                       d={edgePath(e.from, e.to, laneGap)}
+                      data-from={e.parentId}
+                      data-to={e.childId}
+                      vectorEffect="non-scaling-stroke"
                       className={`gitk-edge ${e.isMain ? "main" : ""} ${isPathEdge ? "path" : ""}`}
                       style={edgeStyle}
                     />
@@ -434,6 +432,7 @@ export const TreeView = ({
                       }}
                       type="button"
                       aria-label={n.title || n.summary || t("node.fallback")}
+                      aria-pressed={isSelected}
                     >
                       <span className="gitk-dot-btn">
                         <span className="gitk-dot" />

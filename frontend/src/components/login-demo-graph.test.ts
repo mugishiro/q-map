@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chooseDemoPattern, createDemoGraph, DEMO_PATTERN_COUNT, growBranch, smoothProgress } from "./login-demo-graph";
+import { branchPath } from "./tree-geometry";
 
 describe("login animation patterns", () => {
   it("always chooses a different pattern when a previous one is available", () => {
@@ -14,10 +15,11 @@ describe("login animation patterns", () => {
   });
 
   it("provides distinct connected trees with space around every node", () => {
+    expect(DEMO_PATTERN_COUNT).toBeGreaterThanOrEqual(24);
     const signatures = new Set<string>();
     for (let index = 0; index < DEMO_PATTERN_COUNT; index++) {
       const graph = createDemoGraph(index);
-      signatures.add(JSON.stringify(graph));
+      signatures.add(JSON.stringify(graph.map(({ x, y, parent }) => [x, y, parent])));
       expect(graph.filter((node) => node.parent < 0)).toHaveLength(1);
       expect(new Set(graph.map((node) => `${node.x},${node.y}`)).size).toBe(graph.length);
       graph.forEach((node, position) => {
@@ -56,5 +58,16 @@ describe("growing branches", () => {
     expect(smoothProgress(-1)).toBe(0);
     expect(smoothProgress(2)).toBe(1);
     expect(smoothProgress(0.5)).toBe(0.5);
+  });
+
+  it("finishes with the same curve used in the real conversation tree", () => {
+    for (let index = 0; index < DEMO_PATTERN_COUNT; index++) {
+      const graph = createDemoGraph(index);
+      for (const node of graph) {
+        if (node.parent >= 0) {
+          expect(growBranch(graph[node.parent], node, 1).path).toBe(branchPath(graph[node.parent], node));
+        }
+      }
+    }
   });
 });

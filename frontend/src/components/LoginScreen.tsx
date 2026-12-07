@@ -24,7 +24,10 @@ const LoginScreen = ({ onLogin, authError, error, loading = false }: Props) => {
             </div>
             <div className="login-panel">
                 <div className="login-card">
-                    <h1 className="login-brand">QMap</h1>
+                    <div className="login-heading">
+                        <h1 className="login-brand">QMap</h1>
+                        <p className="login-description">{t("auth.description")}</p>
+                    </div>
                     <button
                         className="btn solid login-primary"
                         onClick={onLogin}
