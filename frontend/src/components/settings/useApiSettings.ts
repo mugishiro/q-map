@@ -35,7 +35,7 @@ export function useApiSettings(onChanged?: (settings: UserSettings) => void) {
     return () => { mounted.current = false; loadVersion.current++; };
   }, []);
 
-  async function execute<T extends UserSettings>(task: () => Promise<T>, success: string): Promise<T | null> {
+  async function execute<T extends UserSettings>(task: () => Promise<T>, success?: string): Promise<T | null> {
     if (writing.current) return null;
     writing.current = true;
     setBusy(true); clearFeedback();
@@ -43,7 +43,7 @@ export function useApiSettings(onChanged?: (settings: UserSettings) => void) {
       const result = await task();
       changed.current?.(result);
       if (!mounted.current) return null;
-      setSettings(result); setNotice(t(success));
+      setSettings(result); setNotice(success ? t(success) : null);
       return result;
     } catch (e) {
       if (mounted.current) setError(apiErrorMessage(e, t));

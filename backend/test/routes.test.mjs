@@ -574,6 +574,22 @@ describe("multiple API keys", () => {
     expect(activeDelete.apiKeys[0].id).toBe(other.addedKeyId);
   });
 
+  it("updates models in key details without selecting an inactive key", async () => {
+    const userId = "edit-model-details";
+    const first = JSON.parse((await request(userId, { action: "addApiKey", name: "One", llmProvider: "openai", apiKey: "sk-one", activate: true })).body);
+    const second = JSON.parse((await request(userId, { action: "addApiKey", name: "Two", llmProvider: "openai", apiKey: "sk-two", activate: false })).body);
+    const edited = JSON.parse((await request(userId, { action: "updateApiKey", keyId: second.addedKeyId, model: "custom-model" })).body);
+    expect(edited.activeApiKeyId).toBe(first.addedKeyId);
+    expect(edited.model).toBe("gpt-4o-mini");
+    expect(edited.apiKeys.find((key) => key.id === second.addedKeyId).model).toBe("custom-model");
+    const active = JSON.parse((await request(userId, { action: "updateApiKey", keyId: first.addedKeyId, model: "active-model" })).body);
+    expect(active.model).toBe("active-model");
+    const invalid = await request(userId, { action: "updateApiKey", keyId: first.addedKeyId, model: " " });
+    expect(invalid.statusCode).toBe(400);
+    const unchanged = JSON.parse((await handler(buildEvent({ method: "GET", path: "/v1/me/settings", userId }))).body);
+    expect(unchanged.model).toBe("active-model");
+  });
+
   it("uses the selected credential and model, and prevents another user from reading or mutating it", async () => {
     const userId = "switch-credentials";
     const first = JSON.parse((await request(userId, { action: "addApiKey", name: "One", llmProvider: "openai", apiKey: "sk-one", activate: true })).body);

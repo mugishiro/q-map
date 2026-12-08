@@ -225,10 +225,13 @@ export function createSettingsService(deps: Dependencies) {
         return { ...result, addedKeyId: id };
       }
       case "updateApiKey": {
+        const model = body.model === undefined ? undefined : text(body.model);
+        if (model !== undefined) validateModel(model);
         const replacement = text(body.apiKey) ? await encryptedKey(text(body.apiKey)) : null;
         return changeSettings(userId, (state) => {
           const key = requireKey(state.apiKeys, text(body.keyId));
           if (body.name !== undefined) key.name = keyName(text(body.name), key.llmProvider);
+          if (model !== undefined) key.model = model;
           if (replacement) Object.assign(key, replacement);
         });
       }

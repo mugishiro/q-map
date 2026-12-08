@@ -17,7 +17,7 @@ export function useReducedMotion() {
 const staticFrame = (node: LayoutNode): TreeFrame => ({ x: node.x, y: node.y, opacity: 1, labelOpacity: 1 });
 const identity = (node: LayoutNode) => `${node.parentId ?? ""}\u0000${node.data.title ?? node.data.summary ?? ""}`;
 
-export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], reduced: boolean) {
+export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], reduced: boolean, { moveDuration = TREE_MOVE_DURATION, growDuration = TREE_GROW_DURATION } = {}) {
   const [frames, setFrames] = useState(() => new Map(nodes.map((node) => [node.id, staticFrame(node)])));
   const current = useRef(frames);
   const previous = useRef<LayoutNode<T>[]>(nodes);
@@ -40,7 +40,7 @@ export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], redu
       return old && (old.x !== node.x || old.y !== node.y);
     });
     for (const node of nodes) {
-      if (!initial && seen.current.has(node.id) && !from.has(node.id)) reveals.current.set(node.id, start + (moving ? TREE_MOVE_DURATION : 0));
+      if (!initial && seen.current.has(node.id) && !from.has(node.id)) reveals.current.set(node.id, start + (moving ? moveDuration : 0));
       if (!seen.current.has(node.id)) {
         // A pending question receives its permanent ID after the API responds.
         const pending = removed.get(identity(node));
@@ -50,7 +50,7 @@ export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], redu
           if (began !== undefined) arrivals.current.set(node.id, began);
           removed.delete(identity(node));
         } else if (!initial && !reduced) {
-          arrivals.current.set(node.id, start + (moving ? TREE_MOVE_DURATION : 0));
+          arrivals.current.set(node.id, start + (moving ? moveDuration : 0));
         }
         seen.current.add(node.id);
       }
@@ -59,7 +59,7 @@ export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], redu
     let request = 0;
     const animate = (now: number) => {
       const next = new Map<string, TreeFrame>();
-      const move = reduced ? 1 : smoothProgress((now - start) / TREE_MOVE_DURATION);
+      const move = reduced ? 1 : smoothProgress((now - start) / moveDuration);
       let growing = false;
       for (const node of nodes) {
         const reveal = reduced ? undefined : reveals.current.get(node.id);
@@ -69,7 +69,7 @@ export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], redu
           continue;
         }
         const born = arrivals.current.get(node.id);
-        const growth = reduced || initial || born === undefined ? 1 : Math.max(0, Math.min(1, (now - born) / TREE_GROW_DURATION));
+        const growth = reduced || initial || born === undefined ? 1 : Math.max(0, Math.min(1, (now - born) / growDuration));
         const parent = node.parentId ? next.get(node.parentId) : undefined;
         if (growth < 1 && parent) {
           const branch = growBranch(parent, node, growth);
@@ -91,6 +91,6 @@ export function useTreeMotion<T extends TreeRecord>(nodes: LayoutNode<T>[], redu
     };
     animate(start);
     return () => cancelAnimationFrame(request);
-  }, [nodes, reduced]);
+  }, [nodes, reduced, moveDuration, growDuration]);
   return frames;
 }

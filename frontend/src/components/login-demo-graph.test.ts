@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chooseDemoPattern, createDemoGraph, DEMO_PATTERN_COUNT, growBranch, smoothProgress } from "./login-demo-graph";
+import { chooseDemoPattern, createDemoGraph, DEMO_PATTERN_COUNT, layoutDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
 import { branchPath } from "./tree-geometry";
-import { TREE_LEVEL_GAP } from "./tree-layout";
+import { TREE_LEVEL_GAP, layoutTree } from "./tree-layout";
 
 describe("login animation patterns", () => {
   it("always chooses a different pattern when a previous one is available", () => {
@@ -36,6 +36,25 @@ describe("login animation patterns", () => {
     }
     expect(signatures.size).toBe(DEMO_PATTERN_COUNT);
   });
+  it("matches the live layout at every step and puts a leaf's first child directly below it", () => {
+    for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
+      const graph = createDemoGraph(pattern);
+      for (let created = 1; created < graph.length; created++) {
+        const layout = layoutDemoGraph(graph, created);
+        const records = graph.slice(0, created + 1).map((node, index) => ({ id: node.id,
+          parentId: node.parent < 0 ? null : graph[node.parent].id, createdAt: String(index).padStart(6, "0") }));
+        expect(layout).toEqual(layoutTree(records));
+        const added = graph[created];
+        if (!graph.slice(0, created).some((node) => node.parent === added.parent)) {
+          const node = layout.byId.get(added.id)!;
+          const parent = layout.byId.get(graph[added.parent].id)!;
+          expect(node.x).toBe(parent.x);
+          expect(node.y - parent.y).toBe(TREE_LEVEL_GAP);
+        }
+      }
+    }
+  });
+
 });
 
 describe("growing branches", () => {

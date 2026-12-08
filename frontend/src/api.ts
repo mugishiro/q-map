@@ -55,9 +55,9 @@ export const api = {
 
   getSettings: () => request<UserSettings>("/v1/me/settings", { cache: "no-store" }),
   saveSettings: (input: { llmProvider: string; model: string; apiKey: string }) => post<UserSettings>("/v1/me/settings", input),
-  addApiKey: (input: { name: string; llmProvider: string; apiKey: string; activate: boolean }) =>
+  addApiKey: (input: { name: string; llmProvider: string; apiKey: string; model?: string; activate: boolean }) =>
     settingsAction<UserSettings & { addedKeyId: string }>("addApiKey", input),
-  updateApiKey: (input: { keyId: string; name: string; apiKey?: string }) => settingsAction("updateApiKey", input),
+  updateApiKey: (input: { keyId: string; name: string; apiKey?: string; model?: string }) => settingsAction("updateApiKey", input),
   selectApiKey: (keyId: string, model: string) => settingsAction("selectApiKey", { keyId, model }),
   deleteApiKey: (keyId?: string) => settingsAction("deleteApiKey", { keyId }),
   revealApiKey: (signal?: AbortSignal, keyId?: string) =>

@@ -1013,13 +1013,6 @@ function App() {
                             embedded
                             noCard
                             showCloseButton={false}
-                            onSaved={() => {
-                                setLlmConfigured(true);
-                                setLlmLoadError(false);
-                                setShowLlmModal(false);
-                                setError(null);
-                                setTimeout(() => chatInputRef.current?.focus({ preventScroll: true }), 0);
-                            }}
                             onChanged={(settings) => {
                                 setLlmConfigured(Boolean(settings.apiKeyMasked));
                                 setLlmLoadError(false);

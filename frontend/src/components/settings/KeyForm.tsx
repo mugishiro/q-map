@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useI18n } from "../../i18n";
-import { llmProviders, type LlmProvider } from "../../llm-providers";
+import { llmProviders, modelForProvider, type LlmProvider } from "../../llm-providers";
 import type { SavedApiKey } from "../../types";
 import { nextKeyName } from "./settings-state";
 
-type KeyDraft = { name: string; llmProvider: LlmProvider; apiKey?: string };
+type KeyDraft = { name: string; llmProvider: LlmProvider; model: string; apiKey?: string };
 type Props = { credential?: SavedApiKey; keys: SavedApiKey[]; busy: boolean;
   onSubmit: (draft: KeyDraft) => Promise<void>; onCancel: () => void };
 
@@ -24,13 +24,14 @@ export function KeyForm({ credential, keys, busy, onSubmit, onCancel }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(credential?.name ?? "");
   const [provider, setProvider] = useState<LlmProvider>(credential?.llmProvider ?? "openai");
+  const [model, setModel] = useState(() => modelForProvider(credential?.llmProvider ?? "openai", credential?.model));
   const [secret, setSecret] = useState<string | null>(credential ? null : "");
   const required = !credential || secret !== null;
-  const valid = (!credential || Boolean(name.trim())) && (!required || Boolean(secret?.trim()));
+  const valid = Boolean(model.trim()) && (!credential || Boolean(name.trim())) && (!required || Boolean(secret?.trim()));
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || !valid) return;
-    void onSubmit({ name: name.trim() || nextKeyName(keys, provider), llmProvider: provider,
+    void onSubmit({ name: name.trim() || nextKeyName(keys, provider), llmProvider: provider, model: model.trim(),
       ...(secret !== null ? { apiKey: secret.trim() } : {}) });
   };
   return <form className="settings-fields" onSubmit={submit}>
@@ -41,9 +42,14 @@ export function KeyForm({ credential, keys, busy, onSubmit, onCancel }: Props) {
     {credential ? <p className="settings-intro">{llmProviders[provider].label}</p> : <label className="settings-field">
       <span className="settings-field-label">{t("llm.provider")}</span>
       <select className="input" value={provider} disabled={busy} onChange={(event) => {
-        setProvider(event.target.value as LlmProvider); setSecret("");
+        const next = event.target.value as LlmProvider;
+        setProvider(next); setModel(llmProviders[next].model); setSecret("");
       }}>{(Object.keys(llmProviders) as LlmProvider[]).map((id) => <option key={id} value={id}>{llmProviders[id].label}</option>)}</select>
     </label>}
+    <label className="settings-field">
+      <span className="settings-field-label">{t("llm.model")}</span>
+      <input className="input" value={model} maxLength={200} disabled={busy} onChange={(event) => setModel(event.target.value)} />
+    </label>
     {secret === null ? <button type="button" className="btn ghost" disabled={busy} onClick={() => setSecret("")}>{t("llm.replaceKey")}</button> : <label className="settings-field">
       <span className="settings-field-label">{t(credential ? "llm.newKey" : "llm.apiKey")}</span>
       <KeyInput key={provider} value={secret} onChange={setSecret} placeholder={llmProviders[provider].keyPlaceholder} disabled={busy} />

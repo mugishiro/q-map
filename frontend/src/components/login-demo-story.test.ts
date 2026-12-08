@@ -7,8 +7,8 @@ describe("conversation walkthrough", () => {
     for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
       const graph = createDemoGraph(pattern);
       const story = createDemoStory(graph);
-      expect(story.duration).toBeGreaterThan(35000);
-      expect(story.duration).toBeLessThan(65000);
+      expect(story.duration).toBeGreaterThan(26000);
+      expect(story.duration).toBeLessThan(76000);
       expect(story.phases.filter((phase) => phase.kind === "grow")).toHaveLength(graph.length - 1);
       for (const phase of story.phases) {
         for (const fraction of [0, 0.5, 0.9]) {
@@ -19,8 +19,8 @@ describe("conversation walkthrough", () => {
             if (index > 0) expect(graph[node].parent).toBe(frame.path[index - 1]);
           });
         }
-        if (phase.kind === "read") expect(phase.end - phase.start).toBeGreaterThanOrEqual(3200);
-        if (phase.kind === "grow") expect(phase.end - phase.start).toBeGreaterThanOrEqual(2000);
+        if (phase.kind === "read") expect(phase.end - phase.start).toBe(STORY_TIMING.read);
+        if (phase.kind === "grow") expect(phase.end - phase.start).toBe(STORY_TIMING.grow);
       }
     }
   });
@@ -50,19 +50,22 @@ describe("conversation walkthrough", () => {
     }
   });
 
-  it("returns to a parent before typing a different branch, preserving the old one", () => {
-    const story = createDemoStory(createDemoGraph(0));
-    const typing = story.phases.find((phase) => phase.kind === "type" && phase.node === 3)!;
-    const before = storyFrame(story, typing.start + STORY_TIMING.type / 2);
-    expect(before.selected).toBe(1);
-    expect(before.path).toEqual([0, 1]);
-    expect(before.phase.created).toBe(2);
-    const growing = storyFrame(story, typing.end + STORY_TIMING.grow / 2);
-    expect(growing.path).toEqual([0, 1, 3]);
-    const revisit = story.phases.find((phase) => phase.kind === "select" && phase.from === 3 && phase.node === 2)!;
-    const after = storyFrame(story, revisit.end - 1);
-    expect(after.path).toEqual([0, 1, 2]);
-    expect(after.phase.created).toBe(3);
+  it("continues several questions before revisiting a parent and preserves the completed branch", () => {
+    for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
+      const story = createDemoStory(createDemoGraph(pattern));
+      let questions = 0, revisits = 0;
+      for (const phase of story.phases) {
+        if (phase.kind === "grow") questions++;
+        if (phase.kind !== "select") continue;
+        expect(questions).toBeGreaterThanOrEqual(revisits ? 2 : 3);
+        const frame = storyFrame(story, phase.end - 1);
+        expect(frame.selected).toBe(phase.node);
+        expect(frame.phase.created).toBe(phase.created);
+        expect(frame.path).not.toContain(phase.from);
+        questions = 0; revisits++;
+      }
+      expect(revisits).toBeGreaterThan(0);
+    }
   });
 
   it("gives nodes and messages the same short, localized topic labels", () => {
