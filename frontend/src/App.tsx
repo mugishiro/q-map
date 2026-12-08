@@ -64,7 +64,7 @@ const buildChatTitleFromMessage = (message: string) => {
 };
 
 const stripLaterPrefix = (value?: string | null) =>
-    value ? value.replace(/^あとで[:：]\s*/i, "") : value;
+    (value ?? "").replace(/^あとで[:：]\s*/i, "");
 const getParentId = (node: Node) =>
     node.parentId ?? node.parentIds?.[0] ?? null;
 const isLaterNode = (node?: Node | null) => {
@@ -188,8 +188,6 @@ function App() {
         const state = params.get("state");
         const oauthError = params.get("error");
         const oauthErrorDescription = params.get("error_description");
-        if (!code && !oauthError) return;
-
         const cleanupQuery = () => {
             window.history.replaceState(
                 {},
@@ -208,6 +206,7 @@ function App() {
             cleanupQuery();
             return;
         }
+        if (!code) return;
 
         const run = async () => {
             setLoading(true);
@@ -236,7 +235,7 @@ function App() {
         setError(null);
         try {
             const res = await api.listNodes(topicId, true);
-            const normalized = res.items.map((n) => {
+            const normalized = res.items.map((n): Node => {
                 if (isLaterNode(n)) {
                     return {
                         ...n,
@@ -418,7 +417,7 @@ function App() {
                 });
                 if (!createdTopicId) await maybeUpdateTitle();
                 const updatedId =
-                    res.node.nodeId ?? res.node.id ?? targetLaterNode.id;
+                    res.node.id ?? targetLaterNode.id;
                 setSelectedNodeId(updatedId);
                 await loadNodes(topicId, updatedId);
                 return;
@@ -463,7 +462,7 @@ function App() {
                 baseNodeId: targetBase,
             });
             if (!createdTopicId) await maybeUpdateTitle();
-            const newId = res.node.id ?? res.node.nodeId;
+            const newId = res.node.id;
             if (newId) setSelectedNodeId(newId);
             await loadNodes(topicId, newId ?? undefined);
         } catch (e) {
@@ -643,7 +642,7 @@ function App() {
                 const parentId = n.parentId ?? n.parentIds?.[0] ?? null;
                 const parent = parentId
                     ? nodes.find(
-                          (p) => p.id === parentId || p.nodeId === parentId,
+                          (p) => p.id === parentId,
                       )
                     : null;
                 return {

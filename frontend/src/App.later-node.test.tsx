@@ -102,11 +102,11 @@ describe("later node promotion", () => {
       ],
     };
 
-    api.getToken.mockReturnValue("token");
-    api.listTopics.mockResolvedValue({ items: [topic] });
+    vi.mocked(api.getToken).mockReturnValue("token");
+    vi.mocked(api.listTopics).mockResolvedValue({ items: [topic], nextCursor: null });
     const listNodesResponses = [{ items: [rootNode, laterNode] }, { items: [rootNode, promotedNode] }];
-    api.listNodes.mockImplementation(async () => listNodesResponses.shift() ?? { items: [] });
-    api.postChat.mockResolvedValue({ node: promotedNode });
+    vi.mocked(api.listNodes).mockImplementation(async () => listNodesResponses.shift() ?? { items: [] });
+    vi.mocked(api.postChat).mockResolvedValue({ node: promotedNode });
 
     render(<App />);
 
@@ -177,11 +177,11 @@ describe("later node promotion", () => {
       ],
     };
 
-    api.getToken.mockReturnValue("token");
-    api.listTopics.mockResolvedValue({ items: [topic] });
+    vi.mocked(api.getToken).mockReturnValue("token");
+    vi.mocked(api.listTopics).mockResolvedValue({ items: [topic], nextCursor: null });
     const listNodesResponses = [{ items: [rootNode, laterNode] }, { items: [rootNode, promotedNode] }];
-    api.listNodes.mockImplementation(async () => listNodesResponses.shift() ?? { items: [] });
-    api.postChat.mockResolvedValue({ node: promotedNode });
+    vi.mocked(api.listNodes).mockImplementation(async () => listNodesResponses.shift() ?? { items: [] });
+    vi.mocked(api.postChat).mockResolvedValue({ node: promotedNode });
 
     render(<App />);
 
@@ -235,9 +235,9 @@ describe("new chat title", () => {
 
   it("最初の質問からトピック名を生成する", async () => {
     const now = new Date().toISOString();
-    api.getToken.mockReturnValue("token");
-    api.listTopics.mockResolvedValue({ items: [] });
-    api.createTopic.mockResolvedValue({ id: "topic-1", name: "これはテストです", createdAt: now, updatedAt: now });
+    vi.mocked(api.getToken).mockReturnValue("token");
+    vi.mocked(api.listTopics).mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(api.createTopic).mockResolvedValue({ id: "topic-1", name: "これはテストです", createdAt: now, updatedAt: now });
     const node = {
       id: "node-1",
       nodeId: "node-1",
@@ -251,8 +251,8 @@ describe("new chat title", () => {
       updatedAt: now,
       messages: [{ role: "user" as const, content: "これはテストです", createdAt: now }],
     };
-    api.postChat.mockResolvedValue({ node });
-    api.listNodes.mockResolvedValue({ items: [node] });
+    vi.mocked(api.postChat).mockResolvedValue({ node });
+    vi.mocked(api.listNodes).mockResolvedValue({ items: [node] });
 
     render(<App />);
 

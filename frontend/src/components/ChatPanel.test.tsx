@@ -76,7 +76,7 @@ describe("ChatPanel", () => {
                     role: "assistant",
                     content: "A1",
                     createdAt: now,
-                    pending: true as any,
+                    pending: true,
                 },
             ],
         });

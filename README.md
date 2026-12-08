@@ -52,6 +52,7 @@ bash scripts/deploy-frontend.sh
 npm ci --prefix backend
 npm test --prefix backend
 npm ci --prefix frontend
+npm run typecheck --prefix frontend
 npm test --prefix frontend -- --run
 terraform fmt -check -recursive infra/terraform
 terraform -chdir=infra/terraform init -backend=false

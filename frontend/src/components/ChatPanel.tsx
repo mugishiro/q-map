@@ -145,7 +145,6 @@ type Props = {
 };
 
 type ChatMessageView = ChatMessage & {
-    pending?: boolean;
     nodeId: string;
     isQuestion: boolean;
 };
@@ -195,7 +194,7 @@ export const ChatPanel = ({
                 list.push({
                     ...m,
                     nodeId: n.id,
-                    pending: (m as any).pending === true,
+                    pending: m.pending === true,
                     isQuestion: m.role === "user",
                 }),
             ),
@@ -314,7 +313,7 @@ export const ChatPanel = ({
         streamedKeys.current.add(key);
         if (streamedKeys.current.size > 200) {
             const first = streamedKeys.current.values().next().value;
-            streamedKeys.current.delete(first);
+            if (first !== undefined) streamedKeys.current.delete(first);
         }
 
         const full = lastAssistant.content;

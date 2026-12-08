@@ -4,6 +4,8 @@ export type ChatMessage = {
   role: ChatRole;
   content: string;
   createdAt: string;
+  /** Local placeholder while an assistant reply is pending. */
+  pending?: boolean;
 };
 
 export type Topic = {
