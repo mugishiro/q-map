@@ -7,8 +7,8 @@ describe("conversation walkthrough", () => {
     for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
       const graph = createDemoGraph(pattern);
       const story = createDemoStory(graph);
-      expect(story.duration).toBeGreaterThan(26000);
-      expect(story.duration).toBeLessThan(76000);
+      expect(story.duration).toBeGreaterThan(15000);
+      expect(story.duration).toBeLessThan(45000);
       expect(story.phases.filter((phase) => phase.kind === "grow")).toHaveLength(graph.length - 1);
       for (const phase of story.phases) {
         for (const fraction of [0, 0.5, 0.9]) {
@@ -19,7 +19,7 @@ describe("conversation walkthrough", () => {
             if (index > 0) expect(graph[node].parent).toBe(frame.path[index - 1]);
           });
         }
-        if (phase.kind === "read") expect(phase.end - phase.start).toBe(STORY_TIMING.read);
+        if (phase.kind === "read") expect(phase.end - phase.start).toBe(phase.created === 0 ? STORY_TIMING.intro : STORY_TIMING.read);
         if (phase.kind === "grow") expect(phase.end - phase.start).toBe(STORY_TIMING.grow);
       }
     }
@@ -57,7 +57,11 @@ describe("conversation walkthrough", () => {
       for (const phase of story.phases) {
         if (phase.kind === "grow") questions++;
         if (phase.kind !== "select") continue;
-        expect(questions).toBeGreaterThanOrEqual(revisits ? 2 : 3);
+        expect(questions).toBeGreaterThanOrEqual(2);
+        if (!revisits) {
+          const firstBranch = story.phases.find((item) => item.kind === "grow" && item.node === phase.created + 1)!;
+          expect(firstBranch.start).toBeLessThan(20000);
+        }
         const frame = storyFrame(story, phase.end - 1);
         expect(frame.selected).toBe(phase.node);
         expect(frame.phase.created).toBe(phase.created);

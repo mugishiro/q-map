@@ -28,7 +28,7 @@ Frontend settings state and mutations live in `useApiSettings`; the credential l
 
 Move the map with mouse dragging, a vertical mouse wheel, Shift + wheel for horizontal scrolling, two-axis trackpad scrolling, or native touch swipes. A focused map also accepts arrow keys and Page Up/Down. Dragging from a node moves the map without selecting that conversation; a click or tap still selects it.
 
-The landing preview rotates through six conversation topics and 54 tree layouts. It follows several questions along one branch before returning to a previous answer to start another. Every return leads directly to a new question. Only existing nodes are laid out, using the same layout and motion code as the application: a leaf's first child grows directly below it, and an additional child opens a new branch. Demo steps run about 22% faster, with time left to read each answer. Saved-question popups and drafts clear when moving to another conversation.
+The landing preview rotates through six conversation topics and 54 tree layouts. It follows several questions along one branch before returning to a previous answer to start another. Every return leads directly to a new question. Only existing nodes are laid out, using the same layout and motion code as the application: a leaf's first child grows directly below it, and an additional child opens a new branch. The demo runs about 1.5 times as fast per question, with a short initial pause. The first alternative begins growing within 20 seconds; later branches still follow multiple questions. Saved-question popups and drafts clear when moving to another conversation.
 
 ```bash
 # AWS credentials and Terraform 1.13.1 are required.

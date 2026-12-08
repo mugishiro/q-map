@@ -5,7 +5,7 @@ export { growBranch, smoothProgress } from "./tree-geometry";
 function conversationPatterns(): number[][] {
   const patterns: number[][] = [];
   // Finish several follow-ups before returning to an earlier answer.
-  for (const shared of [0, 1, 2]) for (const first of [3, 4]) for (const second of [2, 3, 4]) {
+  for (const shared of [0, 1, 2]) for (const first of [2, 3]) for (const second of [2, 3, 4]) {
     for (const third of [0, 2, 3]) {
       const parents = [-1];
       const chain = (parent: number, length: number) => {

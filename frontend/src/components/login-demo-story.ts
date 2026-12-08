@@ -59,8 +59,8 @@ const copy: Record<Language, { common: Copy[]; routes: Copy[][][] }> = {
   },
 };
 
-export const DEMO_MOTION = { moveDuration: 260, growDuration: 1200 };
-export const STORY_TIMING = { select: 1000, type: 1000, grow: DEMO_MOTION.moveDuration + DEMO_MOTION.growDuration + 100, answer: 400, read: 2400 };
+export const DEMO_MOTION = { moveDuration: 180, growDuration: 850 };
+export const STORY_TIMING = { intro: 1000, select: 650, type: 650, grow: DEMO_MOTION.moveDuration + DEMO_MOTION.growDuration + 80, answer: 280, read: 1450 };
 export type StoryPhase = { kind: "select" | "type" | "grow" | "answer" | "read"; start: number; end: number; from: number; node: number; created: number };
 export type DemoStory = { graph: DemoNode[]; exchanges: Exchange[]; phases: StoryPhase[]; duration: number };
 
@@ -97,7 +97,7 @@ export function createDemoStory(graph: DemoNode[], language: Language = "ja", ex
     phases.push({ kind, start: time, end: time + duration, from: active, node, created });
     time += duration;
   };
-  add("read", STORY_TIMING.read, 0, 0);
+  add("read", STORY_TIMING.intro, 0, 0);
   for (let node = 1; node < graph.length; node++) {
     const parent = graph[node].parent;
     if (active !== parent) {

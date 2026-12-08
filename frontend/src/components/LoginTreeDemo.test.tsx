@@ -87,23 +87,24 @@ describe("login diagram playback", () => {
     const { container } = render(<LoginTreeDemo />);
     const diagram = () => container.querySelector(".login-demo-body")!;
     const renderedPath = () => Array.from(container.querySelectorAll(".demo-exchange"), (item) => item.getAttribute("data-node-id"));
-    const branch = story.phases.find((item) => item.kind === "grow" && item.node === 3)!;
-    tick(branch.start + 100);
-    expect(diagram()).toHaveAttribute("data-selected-node", "node-3");
-    expect(renderedPath()).toEqual(["node-0", "node-1", "node-2", "node-3"]);
-    expect(container.querySelector('.demo-exchange[data-node-id="node-3"] [data-role="user"]'))
-      .toHaveTextContent(story.exchanges[3].question);
-    expect(container.querySelector('.demo-exchange[data-node-id="node-3"] [data-role="assistant"]')).toBeNull();
-    tick(branch.end + 250);
-    expect(container.querySelector('.demo-exchange[data-node-id="node-3"] [data-role="assistant"]'))
-      .toHaveTextContent(story.exchanges[3].answer);
     const revisit = story.phases.find((item) => item.kind === "select")!;
+    const last = revisit.from;
+    const branch = story.phases.find((item) => item.kind === "grow" && item.node === last)!;
+    tick(branch.start + 100);
+    expect(diagram()).toHaveAttribute("data-selected-node", `node-${last}`);
+    expect(renderedPath()).toEqual(["node-0", "node-1", "node-2"]);
+    expect(container.querySelector(`.demo-exchange[data-node-id="node-${last}"] [data-role="user"]`))
+      .toHaveTextContent(story.exchanges[last].question);
+    expect(container.querySelector(`.demo-exchange[data-node-id="node-${last}"] [data-role="assistant"]`)).toBeNull();
+    tick(branch.end + 250);
+    expect(container.querySelector(`.demo-exchange[data-node-id="node-${last}"] [data-role="assistant"]`))
+      .toHaveTextContent(story.exchanges[last].answer);
     tick(revisit.end - 1);
     expect(renderedPath()).toEqual(["node-0"]);
-    const alternative = story.phases.find((item) => item.kind === "grow" && item.node === 4)!;
+    const alternative = story.phases.find((item) => item.kind === "grow" && item.node === last + 1)!;
     tick(alternative.start + 100);
-    expect(renderedPath()).toEqual(["node-0", "node-4"]);
-    expect(container).not.toHaveTextContent(story.exchanges[3].answer);
-    expect(container.querySelector('.qtree-node[data-node-id="node-3"]')).not.toBeNull();
+    expect(renderedPath()).toEqual(["node-0", `node-${last + 1}`]);
+    expect(container).not.toHaveTextContent(story.exchanges[last].answer);
+    expect(container.querySelector(`.qtree-node[data-node-id="node-${last}"]`)).not.toBeNull();
   });
 });
