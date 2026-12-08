@@ -468,6 +468,8 @@ body[data-grid="off"] {
     flex: 1;
 }
 .settings-saved-key { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--secondary); font-size: 12px; }
+.settings-current { margin: 0; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.settings-add-key { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 12px; font-size: 13px; }
 .settings-key-value { min-width: 0; font-family: ui-monospace, monospace; }
 .settings-key-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-key-actions .btn, .settings-cancel-key { padding: 5px 9px; font-size: 12px; }
@@ -1897,7 +1899,6 @@ body[data-grid="off"] {
 .qtree-viewport { cursor: grab; user-select: none; }
 .qtree-viewport.dragging, .qtree-viewport.dragging * { cursor: grabbing; }
 .qtree-viewport:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.qtree-navigation { margin: 6px 0 0; color: var(--muted); font-size: 10px; line-height: 1.7; }
 .qtree-viewport, .login-demo-map { background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: 24px 24px; background-attachment: local; }
 :root[data-grid="off"] .qtree-viewport { background-image: none; }
 .qtree-stage { position: relative; min-width: 100%; min-height: 100%; }

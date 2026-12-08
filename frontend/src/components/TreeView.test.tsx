@@ -74,6 +74,15 @@ describe("readable conversation tree", () => {
     await user.click(screen.getByRole("button", { name: "Ask this later" }));
     expect(onSelect).toHaveBeenCalledWith("later"); expect(onPrefill).toHaveBeenCalledWith("Ask this later");
   });
+  it("closes the saved-question popup when a different conversation is selected", async () => {
+    const props = { nodes: records, onSelect: vi.fn(), laterCounts: { a: 1 }, laterItemsByParent: { a: [{ id: "later", text: "Saved on the first branch", createdAt: "4" }] } };
+    const { rerender } = render(<TreeView {...props} selectedNodeId="a" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "後で聞く 1 件" }));
+    expect(screen.getByRole("dialog", { name: "後で聞く" })).toBeInTheDocument();
+    rerender(<TreeView {...props} selectedNodeId="b" />);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "後で聞く" })).not.toBeInTheDocument());
+  });
   it("draws one primary parent and exposes other parents as navigable references", async () => {
     const onSelect = vi.fn();
     const nodes = [...records, { ...make("merge", "a", "Merged", "4"), parentIds: ["a", "b"] }];

@@ -114,19 +114,40 @@ export const api = {
     });
     return handleResponse<UserSettings>(res);
   },
-  async deleteApiKey(): Promise<UserSettings> {
+  async addApiKey(input: { name: string; llmProvider: string; apiKey: string; activate: boolean }): Promise<UserSettings & { addedKeyId: string }> {
+    const res = await fetch(`${API_BASE}/v1/me/settings`, {
+      method: "POST", headers: { "content-type": "application/json", ...authHeader() },
+      body: JSON.stringify({ action: "addApiKey", ...input }),
+    });
+    return handleResponse(res);
+  },
+  async updateApiKey(input: { keyId: string; name: string; apiKey?: string }): Promise<UserSettings> {
+    const res = await fetch(`${API_BASE}/v1/me/settings`, {
+      method: "POST", headers: { "content-type": "application/json", ...authHeader() },
+      body: JSON.stringify({ action: "updateApiKey", ...input }),
+    });
+    return handleResponse(res);
+  },
+  async selectApiKey(keyId: string, model: string): Promise<UserSettings> {
+    const res = await fetch(`${API_BASE}/v1/me/settings`, {
+      method: "POST", headers: { "content-type": "application/json", ...authHeader() },
+      body: JSON.stringify({ action: "selectApiKey", keyId, model }),
+    });
+    return handleResponse(res);
+  },
+  async deleteApiKey(keyId?: string): Promise<UserSettings> {
     const res = await fetch(`${API_BASE}/v1/me/settings`, {
       method: "POST",
       headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "deleteApiKey" }),
+      body: JSON.stringify({ action: "deleteApiKey", keyId }),
     });
     return handleResponse<UserSettings>(res);
   },
-  async revealApiKey(signal?: AbortSignal): Promise<{ apiKey: string; llmProvider: NonNullable<UserSettings["llmProvider"]> }> {
+  async revealApiKey(signal?: AbortSignal, keyId?: string): Promise<{ apiKey: string; llmProvider: NonNullable<UserSettings["llmProvider"]> }> {
     const res = await fetch(`${API_BASE}/v1/me/settings`, {
       method: "POST",
       headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "revealApiKey" }),
+      body: JSON.stringify({ action: "revealApiKey", keyId }),
       cache: "no-store",
       signal,
     });

@@ -16,13 +16,17 @@ enables chat with your chosen provider.
 
 The AWS-hosted frontend uses a CloudFront HTTPS URL, Cognito login, and the API Gateway endpoint. The deployment script reads the actual URLs and public client ID from Terraform, so the browser uses the correct authentication and CORS settings. LLM requests use each user's registered API key; API keys are encrypted with KMS before storage.
 
-Each account has one active provider, model and API key. Changing them applies to the next question across all conversations, while existing messages are kept. Each request includes only the history from the root to the selected conversation, followed by the new question. Other branches and descendants of that point are excluded.
+Each account can save multiple named API keys, including several keys for the same provider and model. Select a key and model, then apply them to the next question across all conversations. Each key remembers its last selected model, and existing messages are kept. Each request includes only the history from the root to the selected conversation, followed by the new question. Other branches and descendants of that point are excluded.
 
-API settings can remove the saved key without deleting conversations or the selected provider/model. The authenticated settings endpoint accepts `POST /v1/me/settings` with `{ "action": "deleteApiKey" }`. Removal clears the encrypted key and its local cache; a key must be registered again before sending another question. This removes QMap's copy of the key; revocation is managed by the provider.
+API settings separates choosing a key/model from adding and managing credentials. Adding an extra key keeps the current selection until explicitly applied. Deleting an inactive key keeps the active one; deleting the active key stops new AI requests until another key is selected. Conversations remain available. This removes QMap's copy of the key; revocation is managed by the provider.
 
-The saved key is shown masked in its own section, with separate controls to reveal, replace or delete it. An explicit authenticated `POST /v1/me/settings` with `{ "action": "revealApiKey" }` returns only the signed-in user's key and sends `Cache-Control: no-store`. Normal settings responses stay masked. The browser hides revealed keys when the panel closes, the service changes or the tab is hidden.
+The authenticated `POST /v1/me/settings` endpoint accepts `addApiKey` (name, llmProvider, apiKey, activate), `selectApiKey` (keyId, model), `updateApiKey` (keyId, name, optional apiKey), `deleteApiKey` (keyId) and `revealApiKey` (keyId). Only explicit reveal requests return plaintext, with `Cache-Control: no-store`; normal responses contain masked keys. The browser hides revealed keys when the panel closes, the selected key changes or the tab is hidden.
+
+Existing single-key accounts appear as a `legacy` credential and retain that key when settings are next saved. Versioned conditional writes prevent concurrent additions from overwriting other keys. Older clients can continue to save the active provider/model/key, or reveal/delete the active key without a keyId.
 
 Move the map with mouse dragging, a vertical mouse wheel, Shift + wheel for horizontal scrolling, two-axis trackpad scrolling, or native touch swipes. A focused map also accepts arrow keys and Page Up/Down. Dragging from a node moves the map without selecting that conversation; a click or tap still selects it.
+
+The landing preview rotates through six conversation topics and 48 tree layouts after six or seven follow-up questions. Each return to an earlier node leads directly to a new question. Saved-question popups and drafts clear when moving to another conversation.
 
 ```bash
 # AWS credentials and Terraform 1.13.1 are required.

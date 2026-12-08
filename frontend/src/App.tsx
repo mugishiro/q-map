@@ -598,6 +598,7 @@ function App() {
             const text = stripLaterPrefix(target.title || target.summary || "");
             if (text) applyDraft(text);
         } else {
+            if (lastLaterNodeId) setChatDraft("");
             setLastLaterNodeId(null);
         }
         if (isMobile) {
@@ -1020,8 +1021,8 @@ function App() {
                                 setError(null);
                                 setTimeout(() => chatInputRef.current?.focus({ preventScroll: true }), 0);
                             }}
-                            onKeyDeleted={() => {
-                                setLlmConfigured(false);
+                            onChanged={(settings) => {
+                                setLlmConfigured(Boolean(settings.apiKeyMasked));
                                 setLlmLoadError(false);
                                 setError(null);
                             }}

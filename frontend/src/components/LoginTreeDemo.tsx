@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { DEMO_FADE_DURATION, chooseDemoPattern, createDemoGraph, growBranch, smoothProgress } from "./login-demo-graph";
-import { createDemoStory, storyFrame } from "./login-demo-story";
+import { createDemoStory, DEMO_EXAMPLE_COUNT, storyFrame } from "./login-demo-story";
 import { TreeGraphic, type TreeFrame } from "./TreeGraphic";
 import { TREE_LABEL_WIDTH, TREE_PADDING, type LayoutNode, type TreeRecord } from "./tree-layout";
 
@@ -20,8 +20,9 @@ function initialPattern() {
 export function LoginTreeDemo() {
   const { language } = useI18n();
   const [pattern, setPattern] = useState(initialPattern);
+  const [example, setExample] = useState(0);
   const graph = useMemo(() => createDemoGraph(pattern), [pattern]);
-  const story = useMemo(() => createDemoStory(graph, language), [graph, language]);
+  const story = useMemo(() => createDemoStory(graph, language, example), [graph, language, example]);
   const [elapsed, setElapsed] = useState(0);
   const [fading, setFading] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden);
@@ -76,6 +77,7 @@ export function LoginTreeDemo() {
       setElapsed(0);
       setFading(false);
       setPattern((current) => chooseDemoPattern(current));
+      setExample((current) => (current + 1) % DEMO_EXAMPLE_COUNT);
     }, story.duration + DEMO_FADE_DURATION);
     return () => {
       cancelAnimationFrame(request);
@@ -154,7 +156,7 @@ export function LoginTreeDemo() {
 
   return (
     <div className={`login-demo-body${fading && !reducedMotion ? " fading" : ""}`}
-      data-pattern={pattern} data-selected-node={graph[selected].id} data-phase={phase.kind}
+      data-pattern={pattern} data-example={example} data-selected-node={graph[selected].id} data-phase={phase.kind}
       data-cycle-duration={story.duration + DEMO_FADE_DURATION}>
       <div className="login-demo-map" ref={mapRef}>
         <TreeGraphic nodes={drawing} frames={drawingFrames} selectedId={activeId} pathIds={new Set([...selectedPath].map((index) => graph[index].id))}

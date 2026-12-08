@@ -1,6 +1,8 @@
 import type { Language } from "../i18n";
 import type { DemoNode } from "./login-demo-graph";
 import { TREE_GROW_DURATION } from "./tree-geometry";
+import { extraExamples, extraExampleCopy } from "./login-demo-examples";
+export const DEMO_EXAMPLE_COUNT = extraExamples.length + 1;
 
 type Exchange = { label: string; question: string; answer: string };
 type Copy = [label: string, question: string, answer: string];
@@ -68,19 +70,23 @@ export function conversationPath(graph: DemoNode[], index: number): number[] {
   return path;
 }
 
-export function createDemoStory(graph: DemoNode[], language: Language = "ja"): DemoStory {
+export function createDemoStory(graph: DemoNode[], language: Language = "ja", example = 0): DemoStory {
   const children = graph.map((_, parent) => graph.flatMap((node, index) => node.parent === parent ? [index] : []));
   const fork = children.findIndex((items) => items.length > 1);
   const routes: Array<{ route: number; depth: number } | undefined> = [];
-  const text = copy[language];
+  const text = example === 0 ? copy[language] : extraExampleCopy((example - 1) % extraExamples.length, language);
+  const questions: string[] = [];
   const exchanges = graph.map((node, index) => {
     const sibling = node.parent < 0 ? 0 : children[node.parent].indexOf(index);
     const inherited = routes[node.parent];
     const route = node.parent === fork ? { route: sibling % 3, depth: 0 }
       : inherited ? { route: inherited.route, depth: inherited.depth + 1 } : undefined;
     routes[index] = route;
-    const options = route ? text.routes[route.route][Math.min(route.depth, 3)] : [text.common[Math.min(conversationPath(graph, index).length - 1, 2)]];
-    const [label, question, answer] = options[sibling % options.length];
+    const options = route ? text.routes[route.route][Math.min(route.depth, text.routes[route.route].length - 1)] : [text.common[Math.min(conversationPath(graph, index).length - 1, text.common.length - 1)]];
+    const unused = options.filter((option) => option[1] !== questions[node.parent]);
+    const choices = unused.length ? unused : options;
+    const [label, question, answer] = choices[sibling % choices.length];
+    questions[index] = question;
     return { label, question, answer };
   });
 
@@ -103,14 +109,6 @@ export function createDemoStory(graph: DemoNode[], language: Language = "ja"): D
     active = node;
     add("answer", STORY_TIMING.answer, node, node);
     add("read", STORY_TIMING.read, node, node);
-    // Show that an earlier branch is still there and can be read again.
-    if (node === children[fork]?.[1]) {
-      for (const revisit of [children[fork][0], node]) {
-        add("select", STORY_TIMING.select, revisit, node);
-        active = revisit;
-        add("read", STORY_TIMING.read, revisit, node);
-      }
-    }
   }
   return { graph, exchanges, phases, duration: time };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Node } from "../types";
 import { useI18n } from "../i18n";
 import { layoutTree, treeAncestors, TREE_LABEL_WIDTH } from "./tree-layout";
@@ -18,7 +18,6 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
   const reduced = useReducedMotion();
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragging = useMapNavigation(viewportRef);
-  const navigationHelpId = useId();
   const focused = useRef(false);
   const focusRequested = useRef(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -27,6 +26,7 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
   const [zoom, setZoom] = useState(1);
   const [viewport, setViewport] = useState({ x: 0, y: 0, width: 640, height: 520 });
   const [details, setDetails] = useState<{ id: string; kind: "later" | "related" } | null>(null);
+  useEffect(() => { setDetails(null); }, [selectedNodeId]);
   const layout = useMemo(() => layoutTree(nodes, { collapsed, mainRef }), [nodes, collapsed, mainRef]);
   const frames = useTreeMotion(layout.nodes, reduced);
   const pathIds = useMemo(() => new Set(treeAncestors(layout.parents, selectedNodeId)), [layout.parents, selectedNodeId]);
@@ -111,7 +111,7 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
       <button type="button" onClick={() => setListOpen((open) => !open)} aria-label={t("tree.listToggle")} aria-pressed={listOpen}>{t("tree.list")}</button>
     </div>
     <div className="qtree-workspace">
-      <div className={`qtree-viewport${dragging ? " dragging" : ""}`} ref={viewportRef} role="region" tabIndex={0} aria-label={t("drawer.tree")} aria-describedby={nodes.length ? navigationHelpId : undefined}>
+      <div className={`qtree-viewport${dragging ? " dragging" : ""}`} ref={viewportRef} role="region" tabIndex={0} aria-label={t("drawer.tree")}>
         {!nodes.length ? <div className="qtree-empty">{t("tree.empty")}</div> :
           <div className="qtree-stage" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
             <TreeGraphic nodes={layout.nodes} frames={frames} selectedId={selectedNodeId} pathIds={pathIds}
@@ -129,7 +129,6 @@ export const TreeView = ({ nodes, selectedNodeId, onSelect, mainRef, onPrefill, 
           <button type="button" key={node.id} className={node.id === selectedNodeId ? "active" : ""} onClick={() => { onSelect(node.id); if (isMobile) setListOpen(false); }}>{node.title || node.summary || t("node.noTitle")}</button>)}
       </div>}
     </div>
-    {nodes.length > 0 && <p className="qtree-navigation" id={navigationHelpId}>{t(isMobile ? "tree.navigationTouch" : "tree.navigation")}</p>}
     {details && <div className="qtree-details" role="dialog" aria-label={t(details.kind === "later" ? "later.label" : "tree.relatedTitle")}>
       <div className="qtree-details-header"><strong>{t(details.kind === "later" ? "later.label" : "tree.relatedTitle")}</strong><button type="button" onClick={() => setDetails(null)} aria-label={t("menu.close")}>×</button></div>
       {detailItems.map((item) => <button type="button" key={item.id} onClick={() => {

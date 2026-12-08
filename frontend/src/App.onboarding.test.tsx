@@ -8,7 +8,7 @@ import { ApiError } from "./api-errors";
 vi.mock("./auth", () => ({ auth: { startLogin: vi.fn(), clearAuthArtifacts: vi.fn() } }));
 vi.mock("./theme", () => ({ initTheme: vi.fn(), getStoredTheme: () => "light", getStoredGrid: () => true, setTheme: vi.fn(), setGridVisible: vi.fn() }));
 vi.mock("./api", () => ({ api: {
-  getToken: () => "test-token", getSettings: vi.fn(), saveSettings: vi.fn(), listTopics: vi.fn(), listNodes: vi.fn(),
+  getToken: () => "test-token", getSettings: vi.fn(), saveSettings: vi.fn(), addApiKey: vi.fn(), listTopics: vi.fn(), listNodes: vi.fn(),
   postChat: vi.fn(), createTopic: vi.fn(), clearToken: vi.fn(),
 } }));
 
@@ -26,7 +26,7 @@ describe("first-use guidance", () => {
     vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "gpt-4o-mini", apiKeyMasked: "sk-****" });
     vi.mocked(api.listTopics).mockResolvedValue({ items: [{ id: "t1", name: "会話", createdAt: "2026-01-01", updatedAt: "2026-01-01" }], nextCursor: null });
     const root = { id: "n1", topicId: "t1", title: "親の質問", summary: "", label: "A1", parentId: null, type: "chat" as const, createdAt: "2026-01-01", updatedAt: "2026-01-01", messages: [{ role: "assistant" as const, content: "保存済みの返答", createdAt: "2026-01-01" }] };
-    vi.mocked(api.listNodes).mockResolvedValue({ items: [root, { ...root, id: "later1", type: "later", title: "後で聞く質問", parentId: root.id, messages: [] }] });
+    vi.mocked(api.listNodes).mockResolvedValue({ items: [root, { ...root, id: "n2", title: "別の質問", parentId: root.id }, { ...root, id: "later1", type: "later", title: "後で聞く質問", parentId: root.id, messages: [] }] });
     render(<App />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "後で聞く 1 件" }, { timeout: 4000 }));
@@ -34,6 +34,9 @@ describe("first-use guidance", () => {
     await user.click(within(dialog).getByRole("button", { name: "後で聞く質問" }));
     expect(screen.getByRole("button", { name: "親の質問" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByPlaceholderText("わからないことをAIに質問する")).toHaveValue("後で聞く質問");
+    await user.click(screen.getByRole("button", { name: "別の質問" }));
+    expect(screen.getByPlaceholderText("わからないことをAIに質問する")).toHaveValue("");
+    expect(screen.queryByRole("dialog", { name: "後で聞く" })).not.toBeInTheDocument();
   });
   it("explains an empty API balance and keeps the unsent question", async () => {
     vi.mocked(api.getSettings).mockResolvedValue({ llmProvider: "openai", model: "gpt-4o-mini", apiKeyMasked: "sk-****" });
@@ -50,7 +53,7 @@ describe("first-use guidance", () => {
     expect(screen.queryByText("No credits")).not.toBeInTheDocument();
   });
   it("guides setup, blocks unconfigured sends, and keeps the draft after saving", async () => {
-    vi.mocked(api.saveSettings).mockResolvedValue({ llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKeyMasked: "AIza****" });
+    vi.mocked(api.addApiKey).mockResolvedValue({ llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKeyMasked: "AIza****", activeApiKeyId: "g", addedKeyId: "g", apiKeys: [{ id: "g", name: "Gemini 1", llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKeyMasked: "AIza****" }] });
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByText("APIキーが必要です")).toBeInTheDocument();
@@ -68,7 +71,7 @@ describe("first-use guidance", () => {
     await waitFor(() => expect(service).toBeEnabled());
     await user.selectOptions(service, "gemini");
     await user.type(within(dialog).getByPlaceholderText("AIza…"), "AIza-test");
-    await user.click(within(dialog).getByRole("button", { name: "保存" }));
+    await user.click(within(dialog).getByRole("button", { name: "追加して使う" }));
     expect(await screen.findByText("最初の質問をどうぞ。")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(input).toHaveValue("最初の質問");

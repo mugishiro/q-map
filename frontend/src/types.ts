@@ -27,10 +27,20 @@ export type Node = {
   messages?: ChatMessage[];
 };
 
+export type SavedApiKey = {
+  id: string;
+  name: string;
+  llmProvider: "openai" | "anthropic" | "gemini" | "openrouter";
+  apiKeyMasked: string;
+  model: string;
+};
+
 export type UserSettings = {
   llmProvider: "openai" | "anthropic" | "gemini" | "openrouter" | null;
   model: string | null;
   apiKeyMasked: string | null;
+  activeApiKeyId?: string | null;
+  apiKeys?: SavedApiKey[];
 };
 
 export type TopicListResponse = {

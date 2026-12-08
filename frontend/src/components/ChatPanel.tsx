@@ -205,6 +205,12 @@ export const ChatPanel = ({
     const selected = path[path.length - 1];
 
     useEffect(() => {
+        setSelection(null);
+        const range = window.getSelection();
+        if (range?.anchorNode && logRef.current?.contains(range.anchorNode)) range.removeAllRanges();
+    }, [selected?.id]);
+
+    useEffect(() => {
         const container = logRef.current;
         if (!container) return;
         if (!selected?.id) return;

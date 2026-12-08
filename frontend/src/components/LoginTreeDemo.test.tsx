@@ -41,6 +41,7 @@ describe("login diagram playback", () => {
       expect(diagram).toHaveClass("fading");
       act(() => vi.advanceTimersByTime(DEMO_FADE_DURATION));
       expect(diagram.getAttribute("data-pattern")).not.toBe(previous);
+      expect(diagram).toHaveAttribute("data-example", String(cycle + 1));
       expect(diagram).not.toHaveClass("fading");
       previous = diagram.getAttribute("data-pattern");
     }

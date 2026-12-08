@@ -79,6 +79,11 @@ vi.mock("aws-sdk", () => {
           }
           if (params.TableName === process.env.USER_SETTINGS_TABLE_NAME) {
             const idx = tables.USER_SETTINGS.findIndex((u) => u.userId === params.Item.userId);
+            const previous = tables.USER_SETTINGS[idx];
+            if (params.ConditionExpression && (params.ExpressionAttributeValues?.[":revision"] !== undefined
+              ? previous?.revision !== params.ExpressionAttributeValues[":revision"] : previous?.revision !== undefined)) {
+              throw Object.assign(new Error("Concurrent settings change"), { code: "ConditionalCheckFailedException" });
+            }
             if (idx >= 0) tables.USER_SETTINGS[idx] = params.Item;
             else tables.USER_SETTINGS.push(params.Item);
           }
@@ -410,10 +415,10 @@ describe("provider settings", () => {
     const otherSettings = { ...tables.USER_SETTINGS[1] };
     const unauthenticated = await settings("POST", { action: "deleteApiKey" }, null);
     expect(unauthenticated.statusCode).toBe(401);
-    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBeTruthy();
+    expect(tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted).toBeTruthy();
     const removed = await settings("POST", { action: "deleteApiKey", userId: "other-key-user" });
     expect(removed.statusCode).toBe(200);
-    expect(JSON.parse(removed.body)).toEqual({ llmProvider: "openai", model: "custom-model", apiKeyMasked: null });
+    expect(JSON.parse(removed.body)).toMatchObject({ llmProvider: "openai", model: "custom-model", apiKeyMasked: null, activeApiKeyId: null, apiKeys: [] });
     expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBeUndefined();
     expect(tables.USER_SETTINGS[1]).toEqual(otherSettings);
     expect(JSON.parse((await settings("GET")).body).apiKeyMasked).toBeNull();
@@ -466,10 +471,10 @@ describe("provider settings", () => {
     const initial = await save({ llmProvider: "openai", model: "gpt-4o-mini", apiKey: "sk-initial-test" });
     expect(initial.statusCode).toBe(200);
     expect(initial.body).not.toContain("sk-initial-test");
-    const encrypted = tables.USER_SETTINGS[0].apiKeyEncrypted;
+    const encrypted = tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted;
     const edit = await save({ llmProvider: "openai", model: "custom-openai-model" });
     expect(edit.statusCode).toBe(200);
-    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBe(encrypted);
+    expect(tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted).toBe(encrypted);
     expect(tables.USER_SETTINGS[0].model).toBe("custom-openai-model");
     const change = await save({ llmProvider: "gemini", model: "gemini-3.5-flash-lite" });
     expect(change.statusCode).toBe(400);
@@ -478,7 +483,9 @@ describe("provider settings", () => {
     const newKey = await save({ llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKey: "AIza-new-test" });
     expect(newKey.statusCode).toBe(200);
     expect(tables.USER_SETTINGS[0].llmProvider).toBe("gemini");
-    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).not.toBe(encrypted);
+    expect(tables.USER_SETTINGS[0].apiKeys).toHaveLength(2);
+    expect(tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted).toBe(encrypted);
+    expect(tables.USER_SETTINGS[0].apiKeys[1].apiKeyEncrypted).not.toBe(encrypted);
     expect(newKey.body).not.toContain("AIza-new-test");
   });
 
@@ -516,10 +523,86 @@ it("invalidates a cached key when another Lambda worker changes the encrypted se
   const userId = "key-cache-user";
   const save = (apiKey) => handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body: { llmProvider: "openai", model: "gpt-4o-mini", apiKey } }));
   const first = JSON.parse((await save("old-key-01")).body);
-  const firstCiphertext = tables.USER_SETTINGS[0].apiKeyEncrypted;
+  const firstCiphertext = tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted;
   const second = JSON.parse((await save("new-key-02")).body);
-  tables.USER_SETTINGS[0].apiKeyEncrypted = firstCiphertext;
+  await handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body: { action: "revealApiKey" } }));
+  tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted = firstCiphertext;
+  tables.USER_SETTINGS[0].apiKeys[0].apiKeyMasked = first.apiKeyMasked;
   const current = JSON.parse((await handler(buildEvent({ method: "GET", path: "/v1/me/settings", userId }))).body);
   expect(current.apiKeyMasked).toBe(first.apiKeyMasked);
   expect(current.apiKeyMasked).not.toBe(second.apiKeyMasked);
+  const reveal = await handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body: { action: "revealApiKey" } }));
+  expect(JSON.parse(reveal.body).apiKey).toBe("old-key-01");
+});
+
+describe("multiple API keys", () => {
+  const request = (userId, body) => handler(buildEvent({ method: "POST", path: "/v1/me/settings", userId, body }));
+  it("migrates a legacy key without losing it and keeps same-service keys independent", async () => {
+    const userId = "legacy-multiple";
+    const ciphertext = Buffer.from("sk-legacy-secret").toString("base64");
+    tables.USER_SETTINGS.push({ userId, llmProvider: "openai", model: "gpt-4o-mini", apiKeyEncrypted: ciphertext });
+    const legacy = JSON.parse((await handler(buildEvent({ method: "GET", path: "/v1/me/settings", userId }))).body);
+    expect(legacy.activeApiKeyId).toBe("legacy");
+    expect(legacy.apiKeys).toHaveLength(1);
+    expect(legacy.apiKeys[0].id).toBe("legacy");
+    const added = await request(userId, { action: "addApiKey", name: "Work", llmProvider: "openai", apiKey: "sk-work-secret", activate: false });
+    expect(added.statusCode).toBe(200);
+    const result = JSON.parse(added.body), workId = result.addedKeyId;
+    expect(result.activeApiKeyId).toBe("legacy");
+    expect(result.apiKeys).toHaveLength(2);
+    expect(tables.USER_SETTINGS[0].apiKeys[0].apiKeyEncrypted).toBe(ciphertext);
+    expect(tables.USER_SETTINGS[0].apiKeyEncrypted).toBeUndefined();
+    expect(added.body).not.toContain("sk-work-secret");
+    expect(added.body).not.toContain(ciphertext);
+    const selected = JSON.parse((await request(userId, { action: "selectApiKey", keyId: workId, model: "gpt-4o-mini" })).body);
+    expect(selected.activeApiKeyId).toBe(workId);
+    expect(selected.apiKeys).toHaveLength(2);
+    const renamed = JSON.parse((await request(userId, { action: "updateApiKey", keyId: "legacy", name: "Personal" })).body);
+    expect(renamed.activeApiKeyId).toBe(workId);
+    expect(renamed.apiKeys[0].name).toBe("Personal");
+    expect(JSON.parse((await request(userId, { action: "revealApiKey", keyId: "legacy" })).body).apiKey).toBe("sk-legacy-secret");
+    await request(userId, { action: "updateApiKey", keyId: workId, name: "Work", apiKey: "sk-rotated-work" });
+    expect(JSON.parse((await request(userId, { action: "revealApiKey", keyId: workId })).body).apiKey).toBe("sk-rotated-work");
+    const inactiveDelete = JSON.parse((await request(userId, { action: "deleteApiKey", keyId: "legacy" })).body);
+    expect(inactiveDelete.activeApiKeyId).toBe(workId);
+    expect(inactiveDelete.apiKeyMasked).toBeTruthy();
+    const other = JSON.parse((await request(userId, { action: "addApiKey", name: "Spare", llmProvider: "gemini", apiKey: "AIza-spare", activate: false })).body);
+    const activeDelete = JSON.parse((await request(userId, { action: "deleteApiKey", keyId: workId })).body);
+    expect(activeDelete.activeApiKeyId).toBeNull();
+    expect(activeDelete.apiKeyMasked).toBeNull();
+    expect(activeDelete.apiKeys).toHaveLength(1);
+    expect(activeDelete.apiKeys[0].id).toBe(other.addedKeyId);
+  });
+
+  it("uses the selected credential and model, and prevents another user from reading or mutating it", async () => {
+    const userId = "switch-credentials";
+    const first = JSON.parse((await request(userId, { action: "addApiKey", name: "One", llmProvider: "openai", apiKey: "sk-one", activate: true })).body);
+    const second = JSON.parse((await request(userId, { action: "addApiKey", name: "Two", llmProvider: "openai", apiKey: "sk-two", activate: false })).body);
+    const before = JSON.stringify(tables.USER_SETTINGS);
+    for (const action of ["revealApiKey", "deleteApiKey", "selectApiKey", "updateApiKey"]) {
+      const denied = await request("another-user", { action, keyId: first.addedKeyId, model: "custom-model", name: "Changed", apiKey: "sk-foreign" });
+      expect(denied.statusCode).toBe(404);
+      expect(denied.body).not.toContain("sk-one");
+    }
+    expect(JSON.stringify(tables.USER_SETTINGS)).toBe(before);
+    await request(userId, { action: "selectApiKey", keyId: second.addedKeyId, model: "custom-model" });
+    tables.TOPICS.push({ userId, topicId: "topic#key-choice", name: "Key choice", createdAt: now(), updatedAt: now() });
+    global.fetch.mockImplementationOnce(async (_url, init) => {
+      expect(init.headers.Authorization).toBe("Bearer sk-two");
+      expect(JSON.parse(init.body).model).toBe("custom-model");
+      return { ok: true, json: async () => ({ choices: [{ message: { content: "Selected key reply" } }] }) };
+    });
+    expect((await handler(buildEvent({ method: "POST", path: "/v1/chat", userId, body: { topicId: "topic#key-choice", message: "Hello" } }))).statusCode).toBe(200);
+    const result = JSON.parse((await request(userId, { action: "selectApiKey", keyId: first.addedKeyId, model: "another-model" })).body);
+    expect(result.apiKeys.find((key) => key.id === second.addedKeyId).model).toBe("custom-model");
+  });
+
+  it("preserves concurrent additions instead of overwriting one tab with another", async () => {
+    const userId = "concurrent-keys";
+    const responses = await Promise.all(["One", "Two", "Three"].map((name) => request(userId, { action: "addApiKey", name, llmProvider: "openai", apiKey: `sk-${name}`, activate: false })));
+    responses.forEach((response) => expect(response.statusCode).toBe(200));
+    const result = JSON.parse((await handler(buildEvent({ method: "GET", path: "/v1/me/settings", userId }))).body);
+    expect(result.apiKeys.map((key) => key.name).sort()).toEqual(["One", "Three", "Two"]);
+    expect(new Set(result.apiKeys.map((key) => key.id)).size).toBe(3);
+  });
 });

@@ -25,6 +25,8 @@ export function apiErrorMessage(error: unknown, t: Translate): string {
   if (["RESOURCE_EXHAUSTED", "rate_limit_exceeded", "rate_limit_error"].includes(code)) return t("error.apiLimit");
   if (["invalid_api_key", "authentication_error"].includes(code)) return t("error.apiKeyInvalid");
   if (code === "LLM_API_KEY_MISSING") return t("error.apiKeyMissing");
+  if (code === "API_KEY_NOT_FOUND") return t("error.keyNotFound");
+  if (code === "SETTINGS_CONFLICT") return t("error.settingsConflict");
   if (code === "model_not_found") return t("error.model");
   return message;
 }
