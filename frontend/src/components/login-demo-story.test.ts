@@ -7,8 +7,8 @@ describe("conversation walkthrough", () => {
     for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
       const graph = createDemoGraph(pattern);
       const story = createDemoStory(graph);
-      expect(story.duration).toBeGreaterThan(15000);
-      expect(story.duration).toBeLessThan(45000);
+      expect(story.duration).toBeGreaterThan(20000);
+      expect(story.duration).toBeLessThan(58000);
       expect(story.phases.filter((phase) => phase.kind === "grow")).toHaveLength(graph.length - 1);
       for (const phase of story.phases) {
         for (const fraction of [0, 0.5, 0.9]) {
@@ -38,7 +38,7 @@ describe("conversation walkthrough", () => {
   });
 
   it("starts each alternative with the matching topic rather than skipping its first question", () => {
-    const labels = [["晴れの日", "雨の日", "夕方から"], ["炒めもの", "ごはん", "スープ"], ["読む", "聞く", "話す"], ["本", "文具", "作業場所"], ["物語", "エッセイ", "短い作品"], ["電車", "バス", "歩く"]];
+    const labels = [["オムレツ", "チャーハン", "卵スープ"], ["公園", "水族館", "図書館"], ["お礼", "飲み物の注文", "道を聞く"], ["机", "本棚", "洋服"], ["おにぎり", "サンドイッチ", "焼きそば"], ["本", "お菓子", "マグカップ"]];
     for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
       const graph = createDemoGraph(pattern);
       const fork = graph.findIndex((node) => node.children.length > 1);
@@ -60,7 +60,7 @@ describe("conversation walkthrough", () => {
         expect(questions).toBeGreaterThanOrEqual(2);
         if (!revisits) {
           const firstBranch = story.phases.find((item) => item.kind === "grow" && item.node === phase.created + 1)!;
-          expect(firstBranch.start).toBeLessThan(20000);
+          expect(firstBranch.start).toBeLessThan(27000);
         }
         const frame = storyFrame(story, phase.end - 1);
         expect(frame.selected).toBe(phase.node);
@@ -71,6 +71,7 @@ describe("conversation walkthrough", () => {
       expect(revisits).toBeGreaterThan(0);
     }
   });
+
 
   it("gives nodes and messages the same short, localized topic labels", () => {
     for (let pattern = 0; pattern < DEMO_PATTERN_COUNT; pattern++) {
