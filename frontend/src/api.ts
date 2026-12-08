@@ -1,166 +1,65 @@
-import { ChatMessage, Node, NodesResponse, PathResponse, Topic, TopicListResponse, UserSettings } from "./types";
+import type { Node, NodesResponse, PathResponse, Topic, TopicListResponse, UserSettings } from "./types";
 import { parseApiError } from "./api-errors";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
-const normalizeNode = (n: any): Node => {
-  const id = n.nodeId ?? n.id;
-  const type = n.type || (Array.isArray(n.messages) && n.messages.length > 0 ? "chat" : "later");
-  return { ...n, id, type };
-};
-
-const authHeader = () => {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
   const token = localStorage.getItem("qmap_token");
-  if (!token) return {};
-  return { Authorization: `Bearer ${token}` };
-};
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const text = await response.text();
+  if (!response.ok) throw parseApiError(text, response.status);
+  return text ? JSON.parse(text) as T : undefined as T;
+}
 
-const handleResponse = async <T>(res: Response): Promise<T> => {
-  const text = await res.text();
-  if (!res.ok) {
-    throw parseApiError(text, res.status);
-  }
-  return text ? (JSON.parse(text) as T) : ({} as T);
-};
+const post = <T>(path: string, body: unknown, init?: RequestInit) =>
+  request<T>(path, { ...init, method: "POST", body: JSON.stringify(body) });
+const settingsAction = <T = UserSettings>(action: string, fields: object = {}, init?: RequestInit) =>
+  post<T>("/v1/me/settings", { action, ...fields }, { cache: "no-store", ...init });
+
+const normalizeNode = (node: Node & { nodeId?: string }): Node => ({
+  ...node, id: node.nodeId ?? node.id,
+  type: node.type || (node.messages?.length ? "chat" : "later"),
+});
 
 export const api = {
-  setToken(token: string) {
-    localStorage.setItem("qmap_token", token);
-  },
-  clearToken() {
-    localStorage.removeItem("qmap_token");
-  },
-  getToken(): string | null {
-    return localStorage.getItem("qmap_token");
-  },
-  async listTopics(): Promise<TopicListResponse> {
-    const res = await fetch(`${API_BASE}/v1/topics`, { headers: { ...authHeader() } });
-    return handleResponse(res);
-  },
-  async createTopic(name: string): Promise<Topic> {
-    const res = await fetch(`${API_BASE}/v1/topics`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ name }),
-    });
-    return handleResponse(res);
-  },
-  async updateTopic(topicId: string, name: string): Promise<Topic> {
-    const res = await fetch(`${API_BASE}/v1/topics/${encodeURIComponent(topicId)}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ name }),
-    });
-    return handleResponse(res);
-  },
-  async deleteTopic(topicId: string): Promise<void> {
-    const res = await fetch(`${API_BASE}/v1/topics/${topicId}`, {
-      method: "DELETE",
-      headers: { ...authHeader() },
-    });
-    if (!res.ok && res.status !== 204) {
-      const text = await res.text();
-      throw new Error(text || `HTTP ${res.status}`);
-    }
-  },
+  setToken(token: string) { localStorage.setItem("qmap_token", token); },
+  clearToken() { localStorage.removeItem("qmap_token"); },
+  getToken(): string | null { return localStorage.getItem("qmap_token"); },
+
+  listTopics: () => request<TopicListResponse>("/v1/topics"),
+  createTopic: (name: string) => post<Topic>("/v1/topics", { name }),
+  updateTopic: (topicId: string, name: string) => request<Topic>(`/v1/topics/${encodeURIComponent(topicId)}`, {
+    method: "PATCH", body: JSON.stringify({ name }),
+  }),
+  deleteTopic: (topicId: string) => request<void>(`/v1/topics/${encodeURIComponent(topicId)}`, { method: "DELETE" }),
+
   async listNodes(topicId: string, includeMessages = false): Promise<NodesResponse> {
-    const res = await fetch(
-      `${API_BASE}/v1/topics/${encodeURIComponent(topicId)}/nodes?includeMessages=${includeMessages}`,
-      { headers: { ...authHeader() } }
-    );
-    const data = await handleResponse<NodesResponse>(res);
+    const data = await request<NodesResponse>(`/v1/topics/${encodeURIComponent(topicId)}/nodes?includeMessages=${includeMessages}`);
     return { ...data, items: data.items.map(normalizeNode) };
   },
   async getNodePath(nodeId: string): Promise<PathResponse> {
-    const res = await fetch(`${API_BASE}/v1/nodes/${encodeURIComponent(nodeId)}/path`, {
-      headers: { ...authHeader() },
-    });
-    const data = await handleResponse<PathResponse>(res);
+    const data = await request<PathResponse>(`/v1/nodes/${encodeURIComponent(nodeId)}/path`);
     return { ...data, path: data.path.map(normalizeNode) };
   },
-  async postChat(params: {
-    topicId: string;
-    message: string;
-    baseNodeId?: string;
-    label?: string;
-    nodeId?: string;
-  }) {
-    const res = await fetch(`${API_BASE}/v1/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify(params),
-    });
-    const data = await handleResponse<{ node: Node }>(res);
+  async postChat(params: { topicId: string; message: string; baseNodeId?: string; label?: string; nodeId?: string }) {
+    const data = await post<{ node: Node }>("/v1/chat", params);
     return { node: normalizeNode(data.node) };
   },
   async createLaterNode(params: { topicId: string; parentId: string | null; summary: string; label?: string }) {
-    const res = await fetch(`${API_BASE}/v1/nodes`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify(params),
-    });
-    const data = await handleResponse<Node>(res);
-    return normalizeNode(data);
+    return normalizeNode(await post<Node>("/v1/nodes", params));
   },
-  async getSettings(): Promise<UserSettings> {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, { headers: { ...authHeader() } });
-    return handleResponse(res);
-  },
-  async saveSettings(input: { llmProvider: string; model: string; apiKey: string }) {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify(input),
-    });
-    return handleResponse<UserSettings>(res);
-  },
-  async addApiKey(input: { name: string; llmProvider: string; apiKey: string; activate: boolean }): Promise<UserSettings & { addedKeyId: string }> {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, {
-      method: "POST", headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "addApiKey", ...input }),
-    });
-    return handleResponse(res);
-  },
-  async updateApiKey(input: { keyId: string; name: string; apiKey?: string }): Promise<UserSettings> {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, {
-      method: "POST", headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "updateApiKey", ...input }),
-    });
-    return handleResponse(res);
-  },
-  async selectApiKey(keyId: string, model: string): Promise<UserSettings> {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, {
-      method: "POST", headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "selectApiKey", keyId, model }),
-    });
-    return handleResponse(res);
-  },
-  async deleteApiKey(keyId?: string): Promise<UserSettings> {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "deleteApiKey", keyId }),
-    });
-    return handleResponse<UserSettings>(res);
-  },
-  async revealApiKey(signal?: AbortSignal, keyId?: string): Promise<{ apiKey: string; llmProvider: NonNullable<UserSettings["llmProvider"]> }> {
-    const res = await fetch(`${API_BASE}/v1/me/settings`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeader() },
-      body: JSON.stringify({ action: "revealApiKey", keyId }),
-      cache: "no-store",
-      signal,
-    });
-    return handleResponse(res);
-  },
-  async deleteNode(nodeId: string): Promise<void> {
-    const res = await fetch(`${API_BASE}/v1/nodes/${encodeURIComponent(nodeId)}`, {
-      method: "DELETE",
-      headers: { ...authHeader() },
-    });
-    if (!res.ok && res.status !== 204) {
-      const text = await res.text();
-      throw new Error(text || `HTTP ${res.status}`);
-    }
-  },
+  deleteNode: (nodeId: string) => request<void>(`/v1/nodes/${encodeURIComponent(nodeId)}`, { method: "DELETE" }),
+
+  getSettings: () => request<UserSettings>("/v1/me/settings", { cache: "no-store" }),
+  saveSettings: (input: { llmProvider: string; model: string; apiKey: string }) => post<UserSettings>("/v1/me/settings", input),
+  addApiKey: (input: { name: string; llmProvider: string; apiKey: string; activate: boolean }) =>
+    settingsAction<UserSettings & { addedKeyId: string }>("addApiKey", input),
+  updateApiKey: (input: { keyId: string; name: string; apiKey?: string }) => settingsAction("updateApiKey", input),
+  selectApiKey: (keyId: string, model: string) => settingsAction("selectApiKey", { keyId, model }),
+  deleteApiKey: (keyId?: string) => settingsAction("deleteApiKey", { keyId }),
+  revealApiKey: (signal?: AbortSignal, keyId?: string) =>
+    settingsAction<{ apiKey: string; llmProvider: NonNullable<UserSettings["llmProvider"]> }>("revealApiKey", { keyId }, { signal }),
 };

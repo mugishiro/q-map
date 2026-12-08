@@ -467,13 +467,25 @@ body[data-grid="off"] {
 .settings-actions .btn {
     flex: 1;
 }
-.settings-saved-key { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--secondary); font-size: 12px; }
-.settings-current { margin: 0; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
-.settings-add-key { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 12px; font-size: 13px; }
 .settings-key-value { min-width: 0; font-family: ui-monospace, monospace; }
 .settings-key-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.settings-key-actions .btn, .settings-cancel-key { padding: 5px 9px; font-size: 12px; }
-.settings-cancel-key { justify-self: start; }
+.settings-key-actions .btn { padding: 5px 9px; font-size: 12px; }
+.settings-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.settings-tabs [role="tab"] { appearance: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 0 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.settings-tabs [aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.settings-tabs [role="tab"]:focus-visible, .settings-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.settings-tabs [role="tab"]:disabled { opacity: 0.5; cursor: wait; }
+.settings-manager-toolbar { display: flex; justify-content: flex-end; }
+.settings-view-title { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.settings-back { justify-self: start; appearance: none; border: 0; padding: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.settings-key-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.settings-key-row { position: relative; display: grid; gap: 5px; width: 100%; text-align: left; padding: 12px 32px 12px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-bg); color: var(--text); font: inherit; cursor: pointer; }
+.settings-key-row:hover, .settings-key-row:focus-visible { border-color: var(--accent); outline: none; }
+.settings-key-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; overflow-wrap: anywhere; }
+.settings-key-status { padding: 1px 5px; border: 1px solid var(--border); border-radius: 3px; font-size: 10px; color: var(--muted); }
+.settings-key-meta { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 11px; }
+.settings-key-meta > span { font-family: ui-monospace, monospace; }
+.settings-key-chevron { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 .settings-message {
     font-size: 12px;
     padding: 8px 10px;

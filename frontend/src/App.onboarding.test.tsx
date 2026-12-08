@@ -8,7 +8,7 @@ import { ApiError } from "./api-errors";
 vi.mock("./auth", () => ({ auth: { startLogin: vi.fn(), clearAuthArtifacts: vi.fn() } }));
 vi.mock("./theme", () => ({ initTheme: vi.fn(), getStoredTheme: () => "light", getStoredGrid: () => true, setTheme: vi.fn(), setGridVisible: vi.fn() }));
 vi.mock("./api", () => ({ api: {
-  getToken: () => "test-token", getSettings: vi.fn(), saveSettings: vi.fn(), addApiKey: vi.fn(), listTopics: vi.fn(), listNodes: vi.fn(),
+  getToken: () => "test-token", getSettings: vi.fn(), saveSettings: vi.fn(), addApiKey: vi.fn(), selectApiKey: vi.fn(), listTopics: vi.fn(), listNodes: vi.fn(),
   postChat: vi.fn(), createTopic: vi.fn(), clearToken: vi.fn(),
 } }));
 
@@ -53,7 +53,9 @@ describe("first-use guidance", () => {
     expect(screen.queryByText("No credits")).not.toBeInTheDocument();
   });
   it("guides setup, blocks unconfigured sends, and keeps the draft after saving", async () => {
-    vi.mocked(api.addApiKey).mockResolvedValue({ llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKeyMasked: "AIza****", activeApiKeyId: "g", addedKeyId: "g", apiKeys: [{ id: "g", name: "Gemini 1", llmProvider: "gemini", model: "gemini-3.5-flash-lite", apiKeyMasked: "AIza****" }] });
+    const key = { id: "g", name: "Gemini 1", llmProvider: "gemini" as const, model: "gemini-3.5-flash-lite", apiKeyMasked: "AIza****" };
+    vi.mocked(api.addApiKey).mockResolvedValue({ llmProvider: null, model: null, apiKeyMasked: null, activeApiKeyId: null, addedKeyId: "g", apiKeys: [key] });
+    vi.mocked(api.selectApiKey).mockResolvedValue({ llmProvider: "gemini", model: key.model, apiKeyMasked: key.apiKeyMasked, activeApiKeyId: "g", apiKeys: [key] });
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByText("APIキーが必要です")).toBeInTheDocument();
@@ -71,7 +73,9 @@ describe("first-use guidance", () => {
     await waitFor(() => expect(service).toBeEnabled());
     await user.selectOptions(service, "gemini");
     await user.type(within(dialog).getByPlaceholderText("AIza…"), "AIza-test");
-    await user.click(within(dialog).getByRole("button", { name: "追加して使う" }));
+    await user.click(within(dialog).getByRole("button", { name: "登録" }));
+    expect(await within(dialog).findByRole("button", { name: "適用" })).toBeEnabled();
+    await user.click(within(dialog).getByRole("button", { name: "適用" }));
     expect(await screen.findByText("最初の質問をどうぞ。")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(input).toHaveValue("最初の質問");

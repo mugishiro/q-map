@@ -2,6 +2,8 @@
 
 import AWS from "aws-sdk";
 import crypto from "crypto";
+import { AppError } from "./errors";
+import { createSettingsService, type SettingsInput } from "./settings";
 import {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
@@ -35,38 +37,6 @@ interface NodeItem {
   messages?: Message[];
   createdAt: string;
   updatedAt: string;
-}
-
-interface UserSettings {
-  userId: string;
-  apiKeyEncrypted?: string;
-  llmProvider?: LLMProvider;
-  model?: string;
-  apiKeys?: StoredApiKey[];
-  activeApiKeyId?: string | null;
-  revision?: number;
-}
-
-interface StoredApiKey {
-  id: string;
-  name: string;
-  llmProvider: LLMProvider;
-  apiKeyEncrypted: string;
-  apiKeyMasked?: string;
-  model: string;
-}
-
-type LLMProvider = "openai" | "openrouter" | "anthropic" | "gemini";
-
-class AppError extends Error {
-  code: string;
-  status: number;
-
-  constructor(code: string, message: string, status = 400) {
-    super(message);
-    this.code = code;
-    this.status = status;
-  }
 }
 
 const ddb = new AWS.DynamoDB.DocumentClient({ region: process.env.REGION });
@@ -128,54 +98,7 @@ const letterForDepth = (depth: number) => {
   return String.fromCharCode(code);
 };
 
-const API_KEY_CACHE_TTL_MS = Number(process.env.LLM_API_KEY_CACHE_TTL_MS) || 5 * 60 * 1000;
-interface ApiKeyCacheEntry {
-  apiKey: string;
-  ciphertext: string;
-  expiresAt: number;
-}
-const apiKeyCache = new Map<string, ApiKeyCacheEntry>();
-
-const getCachedApiKey = (userId: string, ciphertext: string) => {
-  const entry = apiKeyCache.get(userId);
-  if (!entry) return null;
-  if (Date.now() >= entry.expiresAt || entry.ciphertext !== ciphertext) {
-    apiKeyCache.delete(userId);
-    return null;
-  }
-  return entry.apiKey;
-};
-
-const cacheApiKey = (userId: string, apiKey: string, ciphertext: string) => {
-  apiKeyCache.set(userId, { apiKey, ciphertext, expiresAt: Date.now() + API_KEY_CACHE_TTL_MS });
-};
-
-const resolveApiKey = async (userId: string, ciphertext: string) => {
-  const cached = getCachedApiKey(userId, ciphertext);
-  if (cached) return cached;
-  const plaintext = await decryptApiKey(ciphertext);
-  cacheApiKey(userId, plaintext, ciphertext);
-  return plaintext;
-};
-
-const maskApiKey = (apiKey: string) => {
-  if (!apiKey) return null;
-  if (apiKey.length <= 6) return "******";
-  return `${apiKey.slice(0, 4)}****${apiKey.slice(-2)}`;
-};
-
-const encryptApiKey = async (apiKey: string) => {
-  if (!KMS_KEY_ARN) {
-    throw new AppError("KMS_KEY_MISSING", "KMS_KEY_ARN is not configured.", 500);
-  }
-  const res = await kms
-    .encrypt({
-      KeyId: KMS_KEY_ARN,
-      Plaintext: apiKey,
-    })
-    .promise();
-  return res.CiphertextBlob?.toString("base64") ?? "";
-};
+const userSettings = createSettingsService({ ddb, kms, tableName: USER_SETTINGS_TABLE, keyArn: KMS_KEY_ARN, newId, now: nowIso });
 
 const countChildren = async (topicId: string, parentId: string | null, userId: string) => {
   if (!parentId) {
@@ -373,20 +296,6 @@ const buildPath = async (userId: string, startNode: NodeItem) => {
   return path.reverse();
 };
 
-const readUserSettings = async (userId: string) => {
-  const res = await ddb
-    .get({ TableName: USER_SETTINGS_TABLE, Key: { userId }, ConsistentRead: true })
-    .promise();
-  return (res.Item as UserSettings | undefined) ?? null;
-};
-
-const decryptApiKey = async (ciphertext: string) => {
-  const res = await kms
-    .decrypt({ CiphertextBlob: Buffer.from(ciphertext, "base64") })
-    .promise();
-  return res.Plaintext?.toString("utf8") ?? "";
-};
-
 const mapMessagesForAnthropic = (messages: Message[]) =>
   messages.map((m) => ({
     role: m.role === "assistant" ? "assistant" : "user",
@@ -399,83 +308,6 @@ const mapMessagesForGemini = (messages: Message[]) =>
     parts: [{ text: m.content }],
   }));
 
-const ALLOWED_LLM_PROVIDERS: LLMProvider[] = ["openai", "openrouter", "anthropic", "gemini"];
-const DEFAULT_LLM_MODELS: Record<LLMProvider, string> = {
-  openai: "gpt-4o-mini",
-  openrouter: "openai/gpt-4o-mini",
-  anthropic: "claude-haiku-5-5",
-  gemini: "gemini-3.5-flash-lite",
-};
-
-// Older accounts keep their existing key until their next settings change.
-const savedKeys = (settings: UserSettings | null): StoredApiKey[] => {
-  if (settings?.apiKeys) return settings.apiKeys.map((key) => ({ ...key }));
-  if (!settings?.apiKeyEncrypted) return [];
-  const llmProvider = settings.llmProvider || "openai";
-  return [{ id: "legacy", name: llmProvider, llmProvider, apiKeyEncrypted: settings.apiKeyEncrypted, model: settings.model || DEFAULT_LLM_MODELS[llmProvider] }];
-};
-const activeKeyId = (settings: UserSettings | null) => settings?.apiKeys
-  ? settings.activeApiKeyId ?? null : settings?.apiKeyEncrypted ? "legacy" : null;
-const selectedKey = (settings: UserSettings | null, id?: string) => savedKeys(settings).find((key) => key.id === (id ?? activeKeyId(settings)));
-const publicSettings = async (settings: UserSettings | null) => {
-  const apiKeys = await Promise.all(savedKeys(settings).map(async (key) => ({
-    id: key.id, name: key.name, llmProvider: key.llmProvider, model: key.model,
-    apiKeyMasked: key.apiKeyMasked || maskApiKey(await resolveApiKey(settings!.userId, key.apiKeyEncrypted)),
-  })));
-  const active = apiKeys.find((key) => key.id === activeKeyId(settings));
-  return { llmProvider: active?.llmProvider ?? settings?.llmProvider ?? null, model: active?.model ?? settings?.model ?? null,
-    apiKeyMasked: active?.apiKeyMasked ?? null, activeApiKeyId: active?.id ?? null, apiKeys };
-};
-
-const changeSettings = async (userId: string, change: (state: { apiKeys: StoredApiKey[]; activeApiKeyId: string | null }) => void) => {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const previous = await readUserSettings(userId);
-    const state = { apiKeys: savedKeys(previous), activeApiKeyId: activeKeyId(previous) };
-    for (const key of state.apiKeys) {
-      if (!key.apiKeyMasked) key.apiKeyMasked = maskApiKey(await resolveApiKey(userId, key.apiKeyEncrypted))!;
-    }
-    change(state);
-    const active = state.apiKeys.find((key) => key.id === state.activeApiKeyId);
-    const item: UserSettings & { updatedAt: string } = {
-      userId, ...state, revision: (previous?.revision ?? 0) + 1, updatedAt: nowIso(),
-      llmProvider: active?.llmProvider ?? previous?.llmProvider,
-      model: active?.model ?? previous?.model,
-    };
-    try {
-      await ddb.put({ TableName: USER_SETTINGS_TABLE, Item: item,
-        ConditionExpression: previous?.revision !== undefined ? "#revision = :revision" : "attribute_not_exists(#revision)",
-        ExpressionAttributeNames: { "#revision": "revision" },
-        ...(previous?.revision !== undefined ? { ExpressionAttributeValues: { ":revision": previous.revision } } : {}),
-      }).promise();
-      apiKeyCache.delete(userId);
-      return publicSettings(item);
-    } catch (err) {
-      if ((err as { code?: string }).code !== "ConditionalCheckFailedException") throw err;
-    }
-  }
-  throw new AppError("SETTINGS_CONFLICT", "Settings changed in another window. Please try again.", 409);
-};
-const requireKey = (keys: StoredApiKey[], id: string | null | undefined) => {
-  const key = keys.find((key) => key.id === id);
-  if (!key) throw new AppError("API_KEY_NOT_FOUND", "API key not found", 404);
-  return key;
-};
-const encryptedKey = async (apiKey: string) => {
-  if (!apiKey || Buffer.byteLength(apiKey, "utf8") > 4096) throw new AppError("LLM_API_KEY_MISSING", "Enter a valid API key.", 400);
-  return { apiKeyEncrypted: await encryptApiKey(apiKey), apiKeyMasked: maskApiKey(apiKey)! };
-};
-const validateProvider = (provider: LLMProvider) => {
-  if (!ALLOWED_LLM_PROVIDERS.includes(provider)) throw new AppError("INVALID_PROVIDER", "Unsupported LLM provider", 400);
-};
-const validateModel = (model: string) => {
-  if (!model || model.length > 200) throw new AppError("INVALID_MODEL", "model is required", 400);
-};
-const keyName = (name: string | undefined, provider: LLMProvider) => {
-  const value = name?.trim() || provider;
-  if (value.length > 80) throw new AppError("VALIDATION_ERROR", "Key name is too long", 400);
-  return value;
-};
-
 const fetchWithTimeout = async (input: RequestInfo, init: RequestInit, timeoutMs: number) => {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
@@ -486,44 +318,8 @@ const fetchWithTimeout = async (input: RequestInfo, init: RequestInit, timeoutMs
   }
 };
 
-const saveUserSettings = async (userId: string, input: { llmProvider: LLMProvider; model: string; apiKey: string }) => {
-  validateProvider(input.llmProvider);
-  validateModel(input.model);
-  const replacement = input.apiKey ? await encryptedKey(input.apiKey) : null;
-  const id = newId();
-  return changeSettings(userId, (state) => {
-    let key = state.apiKeys.find((item) => item.id === state.activeApiKeyId && item.llmProvider === input.llmProvider);
-    if (!key) {
-      if (!replacement) throw new AppError("LLM_API_KEY_MISSING", "Enter an API key for the selected provider.", 400);
-      key = { id, name: input.llmProvider, llmProvider: input.llmProvider, model: input.model, ...replacement };
-      state.apiKeys.push(key);
-    } else if (replacement) Object.assign(key, replacement);
-    key.model = input.model;
-    state.activeApiKeyId = key.id;
-  });
-};
-
-const deleteUserApiKey = async (userId: string, keyId?: string) => {
-  return changeSettings(userId, (state) => {
-    const id = keyId ?? state.activeApiKeyId;
-    if (!id) return;
-    requireKey(state.apiKeys, id);
-    state.apiKeys = state.apiKeys.filter((key) => key.id !== id);
-    if (state.activeApiKeyId === id) state.activeApiKeyId = null;
-  });
-};
-
 const callLLM = async (userId: string, messages: Message[]): Promise<Message> => {
-  const settings = await readUserSettings(userId);
-  const key = selectedKey(settings);
-  if (!key) {
-    throw new AppError("LLM_API_KEY_MISSING", "LLM API key is not configured.", 400);
-  }
-  const apiKey = await resolveApiKey(userId, key.apiKeyEncrypted);
-  const provider = key.llmProvider;
-  // Repair the old cross-provider default while retaining intentionally selected models.
-  const model = !key.model || (provider !== "openai" && key.model === "gpt-4o-mini")
-    ? DEFAULT_LLM_MODELS[provider] : key.model;
+  const { apiKey, provider, model } = await userSettings.activeCredentials(userId);
   const timeoutMs = 30_000;
 
   if (provider === "openai") {
@@ -655,65 +451,10 @@ export const handler = async (
   }
 
   try {
-    // GET /v1/me/settings
-    if (method === "GET" && path === "/v1/me/settings") {
-      return json(200, await publicSettings(await readUserSettings(userId)), { "cache-control": "no-store" });
-    }
-
-    // POST /v1/me/settings
-    if (method === "POST" && path === "/v1/me/settings") {
-      const body = parseBody<{ action?: string; keyId?: string; name?: string; llmProvider?: LLMProvider; model?: string; apiKey?: string; activate?: boolean }>(event);
-      const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
-      if (body.action === "addApiKey") {
-        const provider = body.llmProvider as LLMProvider;
-        validateProvider(provider);
-        const secret = await encryptedKey(text(body.apiKey));
-        const model = text(body.model) || DEFAULT_LLM_MODELS[provider];
-        validateModel(model);
-        const name = keyName(text(body.name), provider), id = newId();
-        const result = await changeSettings(userId, (state) => {
-          if (state.apiKeys.length >= 100) throw new AppError("VALIDATION_ERROR", "Up to 100 API keys can be saved", 400);
-          state.apiKeys.push({ id, name, llmProvider: provider, model, ...secret });
-          if (body.activate === true) state.activeApiKeyId = id;
-        });
-        return json(200, { ...result, addedKeyId: id });
-      }
-      if (body.action === "updateApiKey") {
-        const replacement = text(body.apiKey) ? await encryptedKey(text(body.apiKey)) : null;
-        const result = await changeSettings(userId, (state) => {
-          const key = requireKey(state.apiKeys, text(body.keyId));
-          if (body.name !== undefined) key.name = keyName(text(body.name), key.llmProvider);
-          if (replacement) Object.assign(key, replacement);
-        });
-        return json(200, result);
-      }
-      if (body.action === "selectApiKey") {
-        const model = text(body.model);
-        validateModel(model);
-        return json(200, await changeSettings(userId, (state) => {
-          const key = requireKey(state.apiKeys, text(body.keyId));
-          key.model = model;
-          state.activeApiKeyId = key.id;
-        }));
-      }
-      if (body.action === "revealApiKey") {
-        const settings = await readUserSettings(userId);
-        const key = body.keyId ? requireKey(savedKeys(settings), text(body.keyId)) : selectedKey(settings);
-        if (!key) throw new AppError("LLM_API_KEY_MISSING", "LLM API key is not configured.", 400);
-        const apiKey = await resolveApiKey(userId, key.apiKeyEncrypted);
-        return json(200, { apiKey, llmProvider: key.llmProvider }, { "cache-control": "no-store", pragma: "no-cache" });
-      }
-      if (body.action === "deleteApiKey") return json(200, await deleteUserApiKey(userId, body.keyId));
-      if (body.action) return error("VALIDATION_ERROR", "Unknown settings action", 400);
-      if (!ensureBody(body, ["llmProvider", "model"])) {
-        return error("VALIDATION_ERROR", "llmProvider and model are required");
-      }
-      const result = await saveUserSettings(userId, {
-        llmProvider: body.llmProvider as LLMProvider,
-        model: text(body.model),
-        apiKey: text(body.apiKey),
-      });
-      return json(200, result);
+    if (path === "/v1/me/settings") {
+      const headers = { "cache-control": "no-store", pragma: "no-cache" };
+      if (method === "GET") return json(200, await userSettings.read(userId), headers);
+      if (method === "POST") return json(200, await userSettings.update(userId, parseBody<SettingsInput>(event)), headers);
     }
 
     // GET /v1/topics
